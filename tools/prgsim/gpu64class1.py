@@ -43,7 +43,11 @@ OP_LEVEL_STEP = 0x14
 OP_CLIP_MOVE = 0x15
 OP_LEVEL_ENT = 0x16
 OP_LEVEL_PALETTE = 0x17
+OP_LOAD_PACK = 0x18
+OP_PACK_CACHE = 0x19
 OP_LEVEL_PICTURE = 0x1A
+# GPU64_PACK_SLICE: bytes of the file one LOAD_PACK call reads.
+PACK_SLICE = 512 * 1024
 OP_LEVEL_NODE = 0x1C
 OP_WORLD_TICK = 0x6C
 LEVEL_DONE = 0xFF
@@ -337,6 +341,23 @@ class Class1Mixin:
         self.c1_level_more = []         # slots 2..
         self.c1_load = None
         self.c1_clip_lib = None
+        # LOAD_PACK's SD card: host directories searched for SD:REU/<name>
+        # (runsim --sd=), and the load in progress (s_Pack in gpu64_level.cpp).
+        self.c1_sd_dirs = []
+        # PACK_CACHE (runsim --c64u): which machine gpu64 detected (1 a C64,
+        # 2 a C64 Ultimate) and the host folder standing in for SD:CACHE.
+        # On a C64U LOAD_PACK reads only from there.
+        self.c1_machine = 1
+        self.c1_cache_dir = None
+        self.c1_cache = None
+        self.pack_cache_log = []
+        self.pack_cache_pieces = 0
+        # runsim --level/--level2/--reu: REU space is already what the
+        # runner said, so LOAD_PACK answers DONE and leaves it alone -- the
+        # shorthand the single-level checks (tools/check_*.py) rely on.
+        self.c1_pack_preloaded = False
+        self.c1_pack = None
+        self.pack_loads = []            # (name, bytes) of every finished load
 
     # --- refusal bookkeeping (Source/Firmware/gpu64_apidiag.h) ----------
     def c1_loop_stop(self, cause):
@@ -488,6 +509,211 @@ class Class1Mixin:
     # answer OUT_OF_MEMORY on the Pi at a size this side has no notion of.
     # That is a capacity question for tools/check_g64lev.py, not for a
     # protocol model.
+    # --- LOAD_PACK: gpu64_levelLoadPack() in Source/Firmware/gpu64_level.cpp
+    @staticmethod
+    def c1_pack_name_ok(raw):
+        n = raw.find(b'\0')
+        name, rest = (raw, b'') if n < 0 else (raw[:n], raw[n:])
+        if any(rest) or not name:
+            return None
+        txt = name.decode('latin-1')
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,8}(\.[A-Za-z0-9_-]{1,3})?', txt):
+            return None
+        return txt
+
+    def c1_pack_file(self, name):
+        # FAT is case-insensitive.
+        dirs = [self.c1_cache_dir] if self.c1_machine == 2 else self.c1_sd_dirs
+        for d in dirs:
+            try:
+                for f in os.listdir(d):
+                    if f.lower() == name.lower() and os.path.isfile(os.path.join(d, f)):
+                        return os.path.join(d, f)
+            except OSError:
+                pass
+        return None
+
+    def c1_pack_slots(self, nbytes):
+        import importlib
+        sys_path_tools = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+        import sys
+        if sys_path_tools not in sys.path:
+            sys.path.insert(0, sys_path_tools)
+        pack_levels = importlib.import_module('pack_levels')
+        try:
+            slots = pack_levels.unpack(bytes(self.reu[:nbytes]))
+        except ValueError:
+            slots = []
+        self.c1_level_data = slots[0][1] if slots else None
+        self.c1_level_data2 = slots[1][1] if len(slots) > 1 else None
+        self.c1_level_more = [d for _, d in slots[2:]]
+        return len(slots)
+
+    def c1_load_pack(self, raw):
+        from gpu64model import ERR_OK, ERR_BAD_ARGS, ERR_BUSY
+        if self.c1_loop_running:
+            return ERR_BUSY
+        name = self.c1_pack_name_ok(raw)
+        if name is None:
+            return ERR_BAD_ARGS
+        if self.c1_pack_preloaded:
+            if not any(n == name for n, _ in self.pack_loads):
+                self.pack_loads.append((name, -1))
+            self.result = LEVEL_DONE
+            return ERR_OK
+        pk = self.c1_pack
+        same = pk is not None and pk['name'].lower() == name.lower()
+        if same and pk['done']:
+            # Confirming a DONE: answered while REU space still holds the file.
+            if bytes(self.reu[:pk['size']]) == pk['data']:
+                self.result = LEVEL_DONE
+                return ERR_OK
+            self.c1_pack = pk = None
+            same = False
+        if not same:
+            self.c1_pack = None
+            path = self.c1_pack_file(name)
+            if path is None:
+                return ERR_BAD_ARGS
+            size = os.path.getsize(path)
+            if size == 0 or size > len(self.reu):
+                return ERR_BAD_ARGS
+            pk = self.c1_pack = {'name': name, 'path': path, 'size': size,
+                                 'off': 0, 'done': False}
+            self.c1_level_data = self.c1_level_data2 = None
+            self.c1_level_more = []
+        with open(pk['path'], 'rb') as f:
+            f.seek(pk['off'])
+            chunk = f.read(min(PACK_SLICE, pk['size'] - pk['off']))
+        self.reu[pk['off']:pk['off'] + len(chunk)] = chunk
+        pk['off'] += len(chunk)
+        self.c1_load = None             # levelLoadAbort(): REU space was written
+        if pk['off'] < pk['size']:
+            self.result = min(99, pk['off'] * 100 // pk['size'])
+            return ERR_OK
+        pk['done'] = True
+        pk['data'] = bytes(self.reu[:pk['size']])
+        self.c1_pack_slots(pk['size'])
+        self.pack_loads.append((name, pk['size']))
+        self.result = LEVEL_DONE
+        return ERR_OK
+
+    # PACK_CACHE ($19), as gpu64_levelPackCache() in gpu64_level.cpp.
+    def c1_pack_cache(self, a):
+        from gpu64model import ERR_OK, ERR_BAD_ARGS, ERR_BUSY, KEY_CHECKED
+        if (self.api_key & 0xF0) != KEY_CHECKED:
+            return ERR_BAD_ARGS
+        if self.c1_loop_running:
+            return ERR_BUSY
+        sub = a[0]
+        space = a[1]
+        addr = a[2] | a[3] << 8 | a[4] << 16
+        n = a[5] | a[6] << 8
+        off = a[7] | a[8] << 8 | a[9] << 16
+        self.result = 0
+        if sub == 0:
+            self.result = self.c1_machine
+            return ERR_OK
+        if sub == 1:                                    # LOOKUP
+            if space != 0 or n != 20:
+                return ERR_BAD_ARGS
+            e, rec = self.blob_read(space, addr, n)
+            if e != ERR_OK:
+                return e
+            name = self.c1_pack_name_ok(bytes(rec[:12]))
+            if name is None:
+                return ERR_BAD_ARGS
+            key = bytes(rec[12:20])
+            size = int.from_bytes(key[:4], 'little')
+            unknown = size == 0xFFFFFFFF
+            if not unknown and (size == 0 or size > len(self.reu)):
+                return ERR_BAD_ARGS
+            d = self.c1_cache_dir
+            os.makedirs(d, exist_ok=True)
+            data = os.path.join(d, name)
+            kpath = os.path.join(d, name.split('.')[0] + '.KEY')
+            have = os.path.isfile(data) and 0 < os.path.getsize(data) <= len(self.reu)
+            if unknown:
+                hit = have
+            else:
+                hit = (have and os.path.getsize(data) == size and os.path.isfile(kpath)
+                       and open(kpath, 'rb').read() == key)
+            if hit:
+                self.result = 1
+                self.pack_cache_log.append('LOOKUP %s: HIT' % name)
+                return ERR_OK
+            if unknown:
+                self.result = 3
+                self.pack_cache_log.append('LOOKUP %s: NONE' % name)
+                return ERR_OK
+            if os.path.exists(kpath):
+                os.unlink(kpath)
+            self.c1_cache = {'name': name, 'key': key, 'size': size, 'next': 0,
+                             'written': 0, 'done': False}
+            self.c1_pack = None
+            self.c1_level_data = self.c1_level_data2 = None
+            self.c1_level_more = []
+            self.c1_load = None
+            self.result = 2
+            self.pack_cache_log.append('LOOKUP %s: MISS, %d bytes' % (name, size))
+            return ERR_OK
+        c = self.c1_cache
+        if sub == 2:                                    # RECEIVE
+            if c is None or c['done'] or space != 0:
+                return ERR_BAD_ARGS
+            if n == 0 or off > c['next'] or off + n > c['size']:
+                return ERR_BAD_ARGS
+            e, b = self.blob_read(space, addr, n)
+            if e != ERR_OK:
+                return e
+            self.reu[off:off + n] = b
+            self.c1_load = None
+            c['next'] = max(c['next'], off + n)
+            self.pack_cache_pieces += 1
+            return ERR_OK
+        if sub == 3:                                    # COMMIT
+            if c is not None and c['done']:
+                self.result = LEVEL_DONE
+                return ERR_OK
+            if c is None or c['next'] != c['size']:
+                return ERR_BAD_ARGS
+            if not c.get('verified'):
+                # As the firmware: the received file must carry the stamp
+                # the LOOKUP named and hash to its id (tools/pack_levels.py).
+                img = bytearray(self.reu[:c['size']])
+                st = bytes(img[0xF00:0xF20])
+                ok = (len(img) >= 0xF20 and st[:4] == b'G64N'
+                      and int.from_bytes(st[16:20], 'little') == c['size']
+                      and st[20:24] == c['key'][4:8])
+                if ok:
+                    img[0xF00:0xF20] = bytes(32)
+                    h = 2166136261
+                    for x in img:
+                        h = ((h ^ x) * 16777619) & 0xffffffff
+                    ok = h == int.from_bytes(c['key'][4:8], 'little')
+                if not ok:
+                    self.pack_cache_log.append('COMMIT %s: arrived damaged' % c['name'])
+                    self.c1_cache = None
+                    return ERR_BAD_ARGS
+                c['verified'] = True
+            d = self.c1_cache_dir
+            data = os.path.join(d, c['name'])
+            w = min(PACK_SLICE, c['size'] - c['written'])
+            with open(data, 'r+b' if c['written'] else 'wb') as f:
+                f.seek(c['written'])
+                f.write(self.reu[c['written']:c['written'] + w])
+            c['written'] += w
+            if c['written'] < c['size']:
+                self.result = min(99, c['written'] * 100 // c['size'])
+                return ERR_OK
+            with open(os.path.join(d, c['name'].split('.')[0] + '.KEY'), 'wb') as f:
+                f.write(c['key'])
+            c['done'] = True
+            self.pack_cache_log.append('COMMIT %s: %d bytes written' % (c['name'], c['size']))
+            self.result = LEVEL_DONE
+            return ERR_OK
+        return ERR_BAD_ARGS
+
     def c1_load_level(self, mesh_base, node_base, camera_id, a6=0, a7=0):
         from gpu64model import ERR_OK, ERR_BAD_ARGS, ERR_BUSY
         import gpu64level
@@ -1082,7 +1308,8 @@ class Class1Mixin:
         # is what says the C64 meant it. See GPU64_KEY_DESTRUCTIVE in
         # Source/Firmware/gpu64_api.h for the bench runs behind it.
         if op in (OP_SCENE_RESET, OP_LOOP_STOP,
-                  OP_DESTROY_NODE, OP_FREE_RESOURCE, OP_LOAD_LEVEL):
+                  OP_DESTROY_NODE, OP_FREE_RESOURCE, OP_LOAD_LEVEL,
+                  OP_LOAD_PACK):
             if self.api_key != KEY_DESTRUCTIVE:
                 self.key_refused += 1
                 self.key_refused_op = op
@@ -1212,6 +1439,10 @@ class Class1Mixin:
 
         if op == OP_LEVEL_STEP:
             return self.c1_level_step()
+        if op == OP_LOAD_PACK:
+            return self.c1_load_pack(bytes(a[0:12]))
+        if op == OP_PACK_CACHE:
+            return self.c1_pack_cache(a)
 
         if op == OP_CLIP_MOVE:
             return self.c1_clip_move(*self.a_blob(0))

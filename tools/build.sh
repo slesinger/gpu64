@@ -154,6 +154,17 @@ if [ -n "${SDCARD:-}" ]; then
 		if [ -n "$CFG_KERNEL" ]; then
 			KERNEL_NAME="$CFG_KERNEL"
 		fi
+		# gpu64 scales its picture by a whole number; without nearest-
+		# neighbour scaling the VideoCore smooths it (a blurry mirror).
+		if ! grep -q '^[[:space:]]*scaling_kernel=8' "$SDCARD/config.txt"; then
+			echo "warning: $SDCARD/config.txt has no scaling_kernel=8 -- the HDMI picture will be smoothed" >&2
+		fi
+		# Without a fixed mode the Pi takes whatever the monitor reports at
+		# power-on -- nothing, if it is asleep -- and the picture comes up
+		# stretched to wide-screen.
+		if ! grep -q '^[[:space:]]*hdmi_mode=' "$SDCARD/config.txt"; then
+			echo "warning: $SDCARD/config.txt has no hdmi_group=1/hdmi_mode=16 -- the HDMI mode depends on the monitor being awake at power-on" >&2
+		fi
 	else
 		echo "warning: no config.txt on $SDCARD -- assuming the Pi loads $KERNEL_NAME" >&2
 	fi

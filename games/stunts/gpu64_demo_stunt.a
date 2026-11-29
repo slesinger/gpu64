@@ -212,6 +212,7 @@ DECK_DOWN_AT = 192		;   lowers here, two frames a step
 ; ======================================================================
 	jsr dmInit
 	jsr setFence
+	jsr loadPack			; stunts.reu, next to the game
 	jsr title			; logo, credits, music: stunt_title.inc
 	jsr showLabels
 
@@ -238,10 +239,12 @@ DECK_DOWN_AT = 192		;   lowers here, two frames a step
 	#argb 7, 128
 	#cmd OP_PAL_LOAD
 
+	#argat 15
 	lda #KEY_DESTRUCTIVE
-	sta ARG+15
+	#stad 15
 	lda #OP_SCENE_RESET
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	lda #OP_BUILD_COLORMAP
@@ -347,10 +350,11 @@ frame
 	lda #0
 	sta ID_LO
 	sta ID_HI
-	lda #KEY_CHECKED ^ 1 ^ OP_SCENE_COMMIT
-	sta ARG+14
+	#argsync 0			; the check pair trails the (no) arguments:
+	lda #KEY_CHECKED ^ 1 ^ OP_SCENE_COMMIT	;   the Pi moves it to
+	#stad 0				;   ARG14/15, so no PTR write
 	lda #KEY_CHECKED
-	sta ARG+15
+	#stad 1
 	lda #OP_SCENE_COMMIT
 	jsr cmdSeq1
 	lda seqErr
@@ -2951,18 +2955,20 @@ rgTab
 	.word rgDmaWin
 
 argreu	.macro	off, addr, len
+	#argchk \off
 	lda #SPACE_REU
-	sta ARG+\off
+	sta DATA
 	lda #<(\addr)
-	sta ARG+\off+1
+	sta DATA
 	lda #>(\addr)
-	sta ARG+\off+2
+	sta DATA
 	lda #((\addr) >> 16) & $ff
-	sta ARG+\off+3
+	sta DATA
 	lda #<(\len)
-	sta ARG+\off+4
+	sta DATA
 	lda #>(\len)
-	sta ARG+\off+5
+	sta DATA
+gpuAP	::= \off + 6
 	.endm
 stb	.macro	off, val
 	lda #\val
@@ -3385,7 +3391,7 @@ stage2
 	txa
 	ora #KEY_CHECKED
 	sta stKey
-	eor stCls			; CMD_HI
+	eor stCls			; CLASS
 	eor stOp
 	eor stId
 	eor stId+1
@@ -3404,25 +3410,28 @@ st2Pass
 	sta ID_LO
 	lda stId+1
 	sta ID_HI
-	ldx stLast
-	bmi +
--	lda stBuf,x
-	sta ARG,x
-	dex
-	bpl -
-+	lda stChk
-	sta ARG+14
-	lda stKey
-	sta ARG+15
+	ldx #$ff			; ARG0..stLast, ascending: a stream
+-	cpx stLast			; X = $FF: no arguments at all
+	beq +
+	inx
+	lda stBuf,x
+	sta DATA
+	jmp -
++	lda stChk			; the check pair trails the arguments:
+	sta DATA			;   the Pi moves it to ARG14/15, so a
+	lda stKey			;   checked command costs no PTR write
+	sta DATA
 	dey
 	bne st2Pass
 	lda stCls
-	sta CMD_HI
+	sta CLASS
 	lda stOp
 	jsr cEntry
+	cmp #ERR_ARG_COUNT		; a short stream: restage and resend
+	beq +
 	cmp #ERR_BAD_ARGS
 	bne st2Done
-	inc chkRetry
++	inc chkRetry
 	bne +
 	inc chkRetry+1
 +	dec stTry
@@ -3434,20 +3443,20 @@ st2Done
 
 cmdClass0
 	ldx #0
-	stx CMD_HI
+	stx CLASS
 	jmp cEntry
 cmd1
 	ldx #1
-	stx CMD_HI
+	stx CLASS
 cEntry
-	sta CMD_LO
+	#fireop
 	lda ERRCODE
-	cmp #$0d			; the valid codes run $00-$0C
+	cmp #$0e			; the valid codes run $00-$0D
 	bcc c1Done
 	ldx #7
 c1ReRead
 	lda ERRCODE
-	cmp #$0d
+	cmp #$0e
 	bcc c1Done
 	dex
 	bne c1ReRead
@@ -3473,6 +3482,7 @@ csqOk
 	sta SEQ
 	lda seqOp
 	jsr cmd1
+	#argsync 0
 	sta seqErr
 	lda SEQACK
 	cmp seqCounter
@@ -3528,13 +3538,13 @@ setWin
 swTry
 	stx fenceTry
 	lda winLo
-	sta ARG+0
+	#stad 0
 	lda winHi
-	sta ARG+1
+	#stad 1
 	lda wlnLo
-	sta ARG+2
+	#stad 2
 	lda wlnHi
-	sta ARG+3
+	#stad 3
 	lda #OP_SET_DMA_WINDOW
 	jsr cmdClass0
 	lda RESULT
@@ -3692,14 +3702,84 @@ checkImage
 	jsr fetchPage
 	jmp ftDone
 
+; stunts.reu into REU space. It sits next to the game: next to stunts.prg
+; on the RAD card, next to stunts.d64 on a C64 Ultimate, which copies it
+; onto gpu64's card on the first launch. Everything after this, the title
+; included, draws out of it. A failure lands on wrongImage, whose message
+; covers both causes: no file, or not this build's file -- unless it is a
+; C64U setting, which gets its own.
+loadPack
+	lda #<lpShow
+	sta gpuPackHook+1
+	lda #>lpShow
+	sta gpuPackHook+2
+	ldx #GPU_PACK_LOADING
+	lda #0
+	jsr lpShow
+	jsr gpuLoadPack
+	.text "STUNTS.REU"
+	.byte 0
+	bcc +
+	jmp lpFail
++	lda #12
+	jsr dmRow
+	jsr dmText
+	.text "                                        "
+	.byte 0
+	rts
+lpShow					; A = percent, X = phase
+	pha
+	txa
+	pha
+	lda #12
+	jsr dmRow
+	pla
+	beq lpL
+	cmp #GPU_PACK_COPYING
+	beq lpC
+	jsr dmText
+	.text "   SAVING  STUNTS.REU ON GPU64  "
+	.byte 0
+	jmp lpN
+lpC	jsr dmText
+	.text "   COPYING STUNTS.REU TO GPU64  "
+	.byte 0
+	jmp lpN
+lpL	jsr dmText
+	.text "        LOADING STUNTS.REU      "
+	.byte 0
+lpN	pla
+	jmp dmDecA
+lpFail
+	cmp #GPU_PACK_NOT_IN_REU
+	beq lpNotIn
+	cmp #GPU_PACK_NO_REU
+	beq lpNoReu
+	jmp wrongImage
+lpNotIn
+	lda #12
+	jsr dmRow
+	jsr dmText
+	.text "  C64U: LOAD STUNTS.REU INTO THE REU  "
+	.byte 0
+	jmp wiHalt
+lpNoReu
+	lda #12
+	jsr dmRow
+	jsr dmText
+	.text "     C64U: TURN ON ITS REU, 16 MB     "
+	.byte 0
+	jmp wiHalt
+
 ; Not stunts.reu, or not this build's: say so on both screens, for good.
 wrongImage
 	jsr loopStop
 	lda #12
 	jsr dmRow
 	jsr dmText
-	.text "  SELECT STUNTS.REU IN THE RAD MENU   "
+	.text "  PUT STUNTS.REU NEXT TO THE GAME     "
 	.byte 0
+wiHalt
 	ldx #24
 	lda #0
 -	sta tiRowCol,x
@@ -3715,8 +3795,9 @@ loopStop
 	ldx #8
 lsTry
 	stx stopTry
+	#argat 15
 	lda #KEY_DESTRUCTIVE
-	sta ARG+15
+	#stad 15
 	lda #OP_LOOP_STOP
 	jsr cmdSeq1
 	lda seqMiss
@@ -3726,7 +3807,7 @@ lsTry
 	bne lsTry
 lsDone
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	rts
 
 ; ======================================================================
@@ -3734,10 +3815,12 @@ lsDone
 ; refresh ring, then the loop. The uploads stay.
 ; ======================================================================
 buildScene
+	#argat 15
 	lda #KEY_DESTRUCTIVE
-	sta ARG+15
+	#stad 15
 	lda #OP_SCENE_RESET
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	jsr rgViewport
@@ -4797,6 +4880,7 @@ gap2		.byte 0
 	.include "stunt_league.inc"
 	.include "stunt_sfx.inc"
 	.include "gpu64_rt.inc"
+	.include "gpu64_pack.inc"
 
 ; ----------------------------------------------------------------------
 ; Past the code: Led Storm, relocated to $a000 by tools/sidreloc.py so it

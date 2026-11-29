@@ -238,10 +238,12 @@ AP_DONE    = 4
 	#argb 7, 128
 	#cmd OP_PAL_LOAD
 
+	#argat 15
 	lda #KEY_DESTRUCTIVE
-	sta ARG+15
+	#stad 15
 	lda #OP_SCENE_RESET
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	jsr rgViewport
@@ -386,10 +388,11 @@ frame
 	lda #0
 	sta ID_LO
 	sta ID_HI
-	lda #KEY_CHECKED ^ 1 ^ OP_SCENE_COMMIT
-	sta ARG+14
+	#argsync 0			; the check pair trails the (no) arguments:
+	lda #KEY_CHECKED ^ 1 ^ OP_SCENE_COMMIT	;   the Pi moves it to
+	#stad 0				;   ARG14/15, so no PTR write
 	lda #KEY_CHECKED
-	sta ARG+15
+	#stad 1
 	lda #OP_SCENE_COMMIT
 	jsr cmdSeq1
 	inc cmdCount
@@ -441,8 +444,9 @@ finish
 	ldx #8
 fnStop
 	stx stopTry
+	#argat 15
 	lda #KEY_DESTRUCTIVE
-	sta ARG+15
+	#stad 15
 	lda #OP_LOOP_STOP
 	jsr cmdSeq1
 	lda seqMiss
@@ -452,7 +456,7 @@ fnStop
 	bne fnStop
 fnStopped
 	lda #0
-	sta CMD_HI
+	sta CLASS
 
 	jsr showDiag
 	lda #10
@@ -3383,7 +3387,7 @@ stage2
 	txa
 	ora #KEY_CHECKED
 	sta stKey
-	eor #1				; CMD_HI: always class 1
+	eor #1				; CLASS: always class 1
 	eor stOp
 	eor stId
 	eor stId+1
@@ -3402,23 +3406,27 @@ st2Pass
 	sta ID_LO
 	lda stId+1
 	sta ID_HI
-	ldx stLast
-	bmi +
--	lda stBuf,x
-	sta ARG,x
-	dex
-	bpl -
-+	lda stChk
-	sta ARG+14
-	lda stKey
-	sta ARG+15
+	ldx #$ff			; ARG0..stLast, ascending: a stream
+-	cpx stLast			; X = $FF: no arguments at all
+	beq +
+	inx
+	lda stBuf,x
+	sta DATA
+	jmp -
++	lda stChk			; the check pair trails the arguments:
+	sta DATA			;   the Pi moves it to ARG14/15, so a
+	lda stKey			;   checked command costs no PTR write
+	sta DATA
 	dey
 	bne st2Pass
 	lda stOp
 	jsr cmd1
+	#argsync 0
+	cmp #ERR_ARG_COUNT		; a short stream: restage and resend
+	beq +
 	cmp #ERR_BAD_ARGS
 	bne st2Done
-	inc chkRetry
++	inc chkRetry
 	bne +
 	inc chkRetry+1
 +	dec stTry
@@ -3430,20 +3438,20 @@ st2Done
 
 cmdClass0
 	ldx #0
-	stx CMD_HI
+	stx CLASS
 	jmp cEntry
 cmd1
 	ldx #1
-	stx CMD_HI
+	stx CLASS
 cEntry
-	sta CMD_LO
+	#fireop
 	lda ERRCODE
-	cmp #$0d			; the valid codes run $00-$0C
+	cmp #$0e			; the valid codes run $00-$0D
 	bcc c1Done
 	ldx #7
 c1ReRead
 	lda ERRCODE
-	cmp #$0d
+	cmp #$0e
 	bcc c1Done
 	dex
 	bne c1ReRead
@@ -3469,6 +3477,7 @@ csqOk
 	sta SEQ
 	lda seqOp
 	jsr cmd1
+	#argsync 0
 	sta seqErr
 	lda SEQACK
 	cmp seqCounter

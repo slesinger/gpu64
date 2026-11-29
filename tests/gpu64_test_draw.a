@@ -78,14 +78,14 @@ start
 
 	#argb 0, BG
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "CLEAR"
 
 	#poison RB, 64
 	#stgRead RB, 0, 0, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "READ RECT"
 
@@ -99,7 +99,7 @@ start
 	#poison RB, 64
 	#stgRead RB, 312, 192, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#setptr P1, RB
 	#setlen 64
 	lda #BG
@@ -113,7 +113,7 @@ start
 
 	#stgPixel 10, 10, INK
 	lda #OP_SET_PIXEL
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "SET PIXEL"
 
@@ -122,7 +122,7 @@ start
 	#poison RB, 9
 	#stgRead RB, 9, 9, 3, 3
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+4, INK			; the pixel itself
 	#expectb RB+0, BG
@@ -140,23 +140,23 @@ start
 	#clracc
 	#stgPixel -1, 5, 9
 	lda #OP_SET_PIXEL
-	jsr cmd0
+	#kcmd0
 	#accOk
 	#stgPixel 320, 5, 9
 	lda #OP_SET_PIXEL
-	jsr cmd0
+	#kcmd0
 	#accOk
 	#stgPixel 5, -1, 9
 	lda #OP_SET_PIXEL
-	jsr cmd0
+	#kcmd0
 	#accOk
 	#stgPixel 5, 200, 9
 	lda #OP_SET_PIXEL
-	jsr cmd0
+	#kcmd0
 	#accOk
 	#stgPixel 1000, 1000, 9
 	lda #OP_SET_PIXEL
-	jsr cmd0
+	#kcmd0
 	#accOk
 	#useacc
 	#check "PIXEL OFFPAGE"
@@ -166,7 +166,7 @@ start
 	#poison RB, 64
 	#stgRead RB, 312, 0, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#setptr P1, RB
 	#setlen 64
 	lda #BG
@@ -182,14 +182,14 @@ start
 
 	#stgLine 4, 20, 11, 20, 5
 	lda #OP_LINE
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "LINE H"
 
 	#poison RB, 16
 	#stgRead RB, 0, 20, 16, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+3, BG			; just before the start
 	#expectb RB+4, 5			; first endpoint, inclusive
@@ -201,11 +201,11 @@ start
 
 	#stgLine 20, 4, 20, 11, 5
 	lda #OP_LINE
-	jsr cmd0
+	#kcmd0
 	#poison RB, 16
 	#stgRead RB, 20, 0, 1, 16
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+3, BG
 	#expectb RB+4, 5
@@ -218,11 +218,11 @@ start
 	; has to paint before it tests for the end.
 	#stgLine 30, 30, 30, 30, 6
 	lda #OP_LINE
-	jsr cmd0
+	#kcmd0
 	#poison RB, 9
 	#stgRead RB, 29, 29, 3, 3
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+4, 6
 	#expectb RB+3, BG
@@ -234,11 +234,11 @@ start
 	; subtly wrong without showing: every step moves in both axes.
 	#stgLine 40, 40, 47, 47, 6
 	lda #OP_LINE
-	jsr cmd0
+	#kcmd0
 	#poison RB, 64
 	#stgRead RB, 40, 40, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, 6
 	#expectb RB+9, 6
@@ -256,7 +256,7 @@ start
 	; A line entirely off the page is legal and draws nothing.
 	#stgLine -50, -50, -10, -10, 9
 	lda #OP_LINE
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "LINE OFFPAGE"
 
@@ -264,14 +264,14 @@ start
 	; the part that is on it, at both ends.
 	#stgLine -10, 100, 330, 100, 12
 	lda #OP_LINE
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "LINE CROSSING"
 
 	#poison RB, 8
 	#stgRead RB, 0, 100, 8, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#setptr P1, RB
 	#setlen 8
 	lda #12
@@ -282,7 +282,7 @@ start
 	#poison RB, 8
 	#stgRead RB, 312, 100, 8, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#setptr P1, RB
 	#setlen 8
 	lda #12
@@ -299,7 +299,7 @@ start
 
 	#stgRect 50, 50, 6, 5, 8
 	lda #OP_RECT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "RECT"
 
@@ -308,7 +308,7 @@ start
 	#poison RB, 56
 	#stgRead RB, 49, 49, 8, 7
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+9, 8			; corner (50,50)
 	#expectb RB+14, 8			; corner (55,50)
@@ -329,14 +329,14 @@ start
 
 	#stgRect 60, 60, 6, 5, 9
 	lda #OP_RECT_FILL
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "RECT FILL"
 
 	#poison RB, 56
 	#stgRead RB, 59, 59, 8, 7
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+9, 9			; first filled pixel
 	#expectb RB+14, 9			; last of its row
@@ -354,26 +354,26 @@ start
 	; a degenerate line.
 	#stgRect 70, 70, 0, 5, 10
 	lda #OP_RECT_FILL
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "FILL W0"
 
 	#stgRect 70, 70, 6, 0, 10
 	lda #OP_RECT_FILL
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "FILL H0"
 
 	#stgRect 70, 70, 0, 0, 10
 	lda #OP_RECT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "RECT W0H0"
 
 	#poison RB, 9
 	#stgRead RB, 70, 70, 3, 3
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#setptr P1, RB
 	#setlen 9
 	lda #BG
@@ -387,14 +387,14 @@ start
 
 	#stgRect -4, -4, 8, 8, 10
 	lda #OP_RECT_FILL
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "FILL CLIP TL"
 
 	#poison RB, 64
 	#stgRead RB, 0, 0, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, 10			; the surviving quarter
 	#expectb RB+3, 10
@@ -408,14 +408,14 @@ start
 
 	#stgRect 316, 196, 8, 8, 11
 	lda #OP_RECT_FILL
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "FILL CLIP BR"
 
 	#poison RB, 64
 	#stgRead RB, 312, 192, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+36, 11			; (316,196)
 	#expectb RB+39, 11			; (319,196)
@@ -433,25 +433,25 @@ start
 
 	#stgRead RB, -1, 0, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "READ NEG X"
 
 	#stgRead RB, 0, -1, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "READ NEG Y"
 
 	#stgRead RB, 313, 0, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "READ OFF R"
 
 	#stgRead RB, 0, 193, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "READ OFF B"
 
@@ -459,7 +459,7 @@ start
 	; pixel of the page must be allowed.
 	#stgRead RB, 312, 192, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "READ LIMIT"
 
@@ -470,7 +470,7 @@ start
 	#argw 10, 8
 	#argw 12, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "READ BAD LEN"
 
@@ -482,7 +482,7 @@ start
 	#argw 10, 0
 	#argw 12, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "READ W0"
 

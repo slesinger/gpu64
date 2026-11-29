@@ -50,7 +50,7 @@
 ;
 ;              #argb 0, 6
 ;              lda #OP_CLEAR
-;              jsr cmd0                ; A = ERRCODE
+;              #kcmd0                  ; A = ERRCODE (jsr cmd0)
 ;              #wantOk                 ; X = fail code
 ;              #check "CLEAR"          ; prints and counts
 ;
@@ -63,17 +63,9 @@
 ;
 
 ; ----------------------------------------------------------------------
-; The register window. gpu64 owns $DF50-$DFFF; REU keeps $DF00-$DF0A.
+; The register port and the stream order check live in gpu64_port.inc.
 ; ----------------------------------------------------------------------
-
-CMD_HI   = $df50
-CMD_LO   = $df51
-STATUS   = $df52
-ERRCODE  = $df53
-ID_LO    = $df54
-ID_HI    = $df55
-ARG      = $df56
-RESULT   = $df66
+	.include "gpu64_port.inc"
 
 ST_BUSY		= $01
 ST_ERROR	= $02
@@ -138,7 +130,7 @@ OP_FLT_TRANSPOSE = $94
 OP_FLT_IDENTITY	= $95
 OP_FLT_INVERSE	= $96
 
-; --- class 2 opcodes -- the raster layer (CMD_HI = 2) ------------------
+; --- class 2 opcodes -- the raster layer (CLASS = 2) ------------------
 ; Columns, spans and scaled sprites: the primitives a Doom-shaped renderer
 ; needs. See docs/api_design.md, "Class 2 opcodes".
 R2_RESET	= $00
@@ -236,6 +228,7 @@ ERR_QUEUE_FULL	= $09
 ERR_BAD_ID	= $0a
 ERR_NO_CAMERA	= $0b
 ERR_WORKER_TIME	= $0c
+ERR_ARG_COUNT	= $0d		; the argument stream was short: a DATA write was lost
 
 ; --- harness fail codes ------------------------------------------------
 F_CMP		= $e1
@@ -295,55 +288,65 @@ SRC      = $fb
 DST      = $fd
 
 ; ----------------------------------------------------------------------
-; Argument staging.
-;
-; ARG registers are write-only and are NOT cleared between commands, so
-; every opcode must stage every byte it reads, every time. These macros
-; exist so that is obvious at the call site: an opcode's argument block
-; reads top to bottom in the same order the reference table lists it.
+; Argument staging -- the constant-valued forms. The stream rules and
+; #argat / #argsync / #stad are in gpu64_port.inc.
 ; ----------------------------------------------------------------------
 
+; One byte of argument.
 argb	.macro	off, val
+	#argchk \off
 	lda #\val
-	sta ARG+\off
+	sta DATA
+gpuAP	::= \off + 1
 	.endm
 
+; A 16-bit argument, low byte first as a 6502 expects. Coordinates are
+; signed; w/h are unsigned.
 argw	.macro	off, val
+	#argchk \off
 	lda #<(\val)
-	sta ARG+\off
+	sta DATA
 	lda #>(\val)
-	sta ARG+\off+1
+	sta DATA
+gpuAP	::= \off + 2
 	.endm
 
-; The 6-byte blob descriptor: space, 24-bit addr, 16-bit len. This is how
-; every bulk payload crosses -- never byte-by-byte through the window.
+; The 6-byte blob descriptor -- space, 24-bit address, 16-bit length. Bulk
+; data never crosses the register port byte by byte: you say where the
+; bytes already live and gpu64 fetches them itself. The same descriptor is
+; also a destination, for the commands that hand data back.
 argblob	.macro	off, space, addr, len
+	#argchk \off
 	lda #\space
-	sta ARG+\off
+	sta DATA
 	lda #<(\addr)
-	sta ARG+\off+1
+	sta DATA
 	lda #>(\addr)
-	sta ARG+\off+2
+	sta DATA
 	lda #0
-	sta ARG+\off+3
+	sta DATA
 	lda #<(\len)
-	sta ARG+\off+4
+	sta DATA
 	lda #>(\len)
-	sta ARG+\off+5
+	sta DATA
+gpuAP	::= \off + 6
 	.endm
 
-; The 4-byte compact descriptor the math opcodes use: no len, because the
-; dimensions and the element size already imply it.
+; The 4-byte compact descriptor the math opcodes use: no length, because
+; the dimensions and the element size already imply it.
 argcd	.macro	off, space, addr
+	#argchk \off
 	lda #\space
-	sta ARG+\off
+	sta DATA
 	lda #<(\addr)
-	sta ARG+\off+1
+	sta DATA
 	lda #>(\addr)
-	sta ARG+\off+2
+	sta DATA
 	lda #0
-	sta ARG+\off+3
+	sta DATA
+gpuAP	::= \off + 4
 	.endm
+
 
 
 ; ----------------------------------------------------------------------
@@ -533,6 +536,7 @@ r2world	.macro	addr, count, first=0
 r2drawworld .macro first, count, key=0
 	#argw 0, \first
 	#argw 2, \count
+	#argat 9			; ARG4-8 are not read; the key is
 	#argb 9, \key
 	.endm
 
@@ -650,7 +654,7 @@ uptex	.macro	id, addr, w, h, rowmajor=0
 	#argw 8, \h
 	#argb 10, \rowmajor
 	lda #R2_UPLOAD_TEX
-	jsr cmd2
+	#kcmd2
 	#accOk
 	.endm
 

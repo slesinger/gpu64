@@ -79,7 +79,7 @@ start
 	#poison RB, 16, $aa
 	#argblob 0, SPACE_C64, RB, 16
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "GET INFO"
 
@@ -94,12 +94,12 @@ start
 
 	#argb 0, BG
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "CLEAR"
 
 	lda #R2_RESET
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "RESET"
 
@@ -130,36 +130,36 @@ start
 	#argw 4, 320
 	#argw 6, 200
 	lda #R2_SET_VIEW
-	jsr cmd2
+	#kcmd2
 	#argblob 0, SPACE_C64, 0, 0
 	#argb 6, 0
 	lda #R2_SET_COLORMAP
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "WALL SETUP"
 
 	; A camera that cannot be projected is refused, once per reason.
 	#r2cam 0, 0, 0, $0080, $0200, 0
 	lda #R2_SET_CAMERA
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "CAM PROJ 0"
 
 	#r2cam 0, 0, 0, 0, $0200, $a000
 	lda #R2_SET_CAMERA
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "CAM EYE 0"
 
 	#r2cam 0, 0, 0, $0200, $0200, $a000
 	lda #R2_SET_CAMERA
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "CAM CEIL LOW"
 
 	#r2cam 0, 0, 0, $0080, $0200, $a000
 	lda #R2_SET_CAMERA
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "SET CAMERA"
 
@@ -167,16 +167,16 @@ start
 	; wall seen from behind is a rejection, not a hole.
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2wall BATCH, $0400, $fe00, $0400, $0200, 0, 0, WALLC, WALLC
 	#r2batch BATCH, 1
 	lda #R2_DRAW_WALLS
-	jsr cmd2
+	#kcmd2
 	#raw
 
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 0		; accepted
 	#expectw STATS+4, 1		; rejected
@@ -187,13 +187,13 @@ start
 	#r2wall BATCH, $0400, $0200, $0400, $fe00, 0, 0, WALLC, WALLC
 	#r2batch BATCH, 1
 	lda #R2_DRAW_WALLS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW WALLS"
 
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 1
 	#expectw STATS+4, 0
@@ -205,7 +205,7 @@ start
 	; failure this is actually looking for.
 	#stgRead RB, 78, 80, 4, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; x=78, outside
 	#expectb RB+1, BG		; x=79, outside
@@ -216,7 +216,7 @@ start
 
 	#stgRead RB, 238, 80, 4, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WALLC		; x=238
 	#expectb RB+1, WALLC		; x=239, last column
@@ -227,7 +227,7 @@ start
 
 	#stgRead RB, 160, 38, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; y=38
 	#expectb RB+1, BG		; y=39
@@ -238,7 +238,7 @@ start
 
 	#stgRead RB, 160, 118, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WALLC		; y=118
 	#expectb RB+1, WALLC		; y=119, bottom row
@@ -251,11 +251,11 @@ start
 	#r2wall BATCH, $fc00, $0200, $fc00, $fe00, 0, 0, FARC, FARC
 	#r2batch BATCH, 1
 	lda #R2_DRAW_WALLS
-	jsr cmd2
+	#kcmd2
 	#raw
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 0
 	#expectw STATS+4, 1
@@ -267,20 +267,20 @@ start
 	; what makes this different from a full-screen clear.
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2cam 0, 0, 0, $0080, $0200, $a000, R2_CAM_PAINT, FLOORC, CEILC
 	lda #R2_SET_CAMERA
-	jsr cmd2
+	#kcmd2
 	#r2wall BATCH, $0400, $0200, $0400, $fe00, 0, 0, WALLC, WALLC
 	#r2batch BATCH, 1
 	lda #R2_DRAW_WALLS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "PAINT WALLS"
 
 	#stgRead RB, 160, 30, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, CEILC		; ceiling, above the wall
 	#useacc
@@ -288,7 +288,7 @@ start
 
 	#stgRead RB, 160, 150, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, FLOORC		; floor, below the wall
 	#useacc
@@ -296,7 +296,7 @@ start
 
 	#stgRead RB, 10, 30, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; a column no wall covered
 	#useacc

@@ -56,13 +56,7 @@
 ;      (at your option) any later version.
 ;
 
-CMD_HI	= $df50
-CMD_LO	= $df51
-STATUS	= $df52
-ERRCODE	= $df53
-ARG0	= $df56
-SEQ	= $df67
-SEQACK	= $df68
+	.include "gpu64_port.inc"	; the register port, $DFD8-$DFDE
 CONST_A	= $df6a
 CONST_B	= $df6b
 SYNCS	= $df6c
@@ -222,11 +216,12 @@ cmd	inc seqN
 	lda seqN
 	sta SEQ
 	lda #2			; invalid on purpose: answers BAD_ARGS, hides nothing
-	sta ARG0
+	#argsync 0
+	#stad 0
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	lda #OP_LOG_ENABLE
-	sta CMD_LO
+	#fireop
 	lda SEQACK
 	sta lastAck
 	cmp seqN

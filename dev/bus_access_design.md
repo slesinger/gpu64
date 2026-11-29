@@ -122,6 +122,65 @@ burst also run with the C64 free-running and `reuUsingPolling()` not servicing
 any bus access, so they belong in the same budget. Cleaning the whole
 framebuffer per snapshot (~3.6MB at 1824x984) was measurably wasteful and is
 now narrowed to the rows actually drawn.
+
+### When the mirror may take the bus (2026-11-29)
+
+Rate: every 4th jiffy on the breadbin and every 62500 lone `$FFFF` reads
+on the C64U, i.e. about 16 snapshots a second. `showMirror()` repaints
+only the cells that changed, with a full repaint every 32nd paint.
+
+BLNSW (`$CC`) = 0, meaning the cursor is blinking at an input loop, has
+always been the go signal. Two rules now also let a busy KERNAL through.
+Both read their extra bytes on the hold the probe has already opened:
+
+- **LIST rule** (direct mode, after a prompt has been seen). Three ticks in
+  a row must all show:
+  - ATN and DATA not driven by the C64 and DATA released by everyone
+    (`$DD00 & $A8` = `$80`). CLK is unusable: a freshly booted C64U holds
+    CLK out (`$DD00` = `$97`);
+  - input from the keyboard and output to the screen (`$99`=0, `$9A`=3);
+  - no tape (`$C0`=0) and no RS-232 (`$02A1`=0);
+  - the IRQ vector the prompt was seen with;
+  - the jiffy clock `$A2` moving;
+  - LIST's line pointer `$5F/$60` moving.
+
+  Measured on the C64U with its Retro Replay through REST `readmem`, and
+  replayed at the real ~65 ms tick: LIST gets 34 of 36 ticks mirrored, a
+  LOAD 0 of 15. Dead end: the cursor `$D3/$D6`. The cursor sits at
+  column 0 for most of a scroll, and OR-ing it in let one tick of a LOAD's
+  SEARCHING phase through.
+
+  Bench round 3 (src:7401bac2): LIST slowed with CTRL, and HDN Shell's
+  help, both froze the mirror until the output ended. CTRL makes the
+  KERNAL wait ~0.3 s per scrolled line, so most ticks saw no line-pointer
+  change, and HDN Shell prints without touching `$5F/$60` at all. Since
+  src:f2e9f0e3:
+  - progress is the line pointer **or** a hash of screen row 0
+    (`$0400-$0427`) changing. Every scroll rewrites that row;
+  - a tick with every check passing but no progress is neutral: it neither
+    counts nor resets. Any failing check still resets to zero;
+  - pictures are taken only on progress ticks, once three have been seen.
+
+  Replayed on fresh C64U traces: LIST mirrored on every tick in both runs;
+  `LOAD"$",8` 0 and the RR's `$:*` 0. The RR's `$:*` prints while its fast
+  loader runs with interrupts masked for seconds, so its directory
+  appears on HDMI only when it is complete. That is deliberate: a 2 ms
+  hold inside a timed serial transfer breaks the load.
+- **Cartridge-menu rule** (before the first prompt, `$3A`=0). It needs the
+  same idle channels, `$0314`=`$EA31` and the jiffy clock moving, for 8
+  ticks in a row, which gives about 2 pictures a second. A menu is static,
+  so there is no activity sign to check. Instead a fuse turns the rule off
+  until the next reset: once a picture has been taken, any tick that shows
+  serial or channel activity, or a stalled jiffy clock (the RR's fast
+  loader runs with interrupts masked for about 0.3 s per load), blows it.
+  The RR menu sits at `$0400` with the ROM charset, so no VIC bank
+  tracking was needed.
+
+Not mirrored: a freezer's screen. The Ultimate's own menu is drawn by the
+FPGA and never appears in C64 memory. The Retro Replay freezer is entered
+from a running program, after the mirror has already latched off, and runs
+from cartridge RAM with the machine's state parked. Re-arming the mirror
+there would mean taking holds inside arbitrary frozen-program state.
 ## Open questions for whoever implements milestone 3 under this design
 
 - How often to poll in the default state -- frequent enough to feel

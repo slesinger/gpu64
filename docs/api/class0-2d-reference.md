@@ -1,6 +1,6 @@
 # Class 0 — 2D and system reference
 
-This is what a byte means for `CMD_HI = 0`: framebuffer drawing, palette,
+This is what a byte means for `CLASS = 0`: framebuffer drawing, palette,
 blitting, and the system/info/matrix opcodes every gpu64 program touches
 regardless of which higher class it also uses. Class 0 is always compiled
 in.
@@ -213,16 +213,16 @@ contract.
 | 36 | 4 | Hold gate: gates armed, gates fired. Equal is the healthy steady state |
 | 40 | 2 | Hold gate: worst wait from arm to hold, in C64 cycles |
 | 42 | 2 | Hold gate: passes an armed gate could not fire on |
-| 44 | 4 | Hold gate: `CMD_LO` writes deferred as read-modify-write, and deferred dispatches that ran |
+| 44 | 4 | Hold gate: `FIRE` writes deferred as read-modify-write, and deferred dispatches that ran |
 | 48 | 4 | Bus sampling: gpu64-window **reads** the polling loop serviced, full 32-bit little-endian and **not** saturating |
-| 52 | 4 | Bus sampling: gpu64-window **writes** it serviced, `CMD_LO` dispatches included; same format |
+| 52 | 4 | Bus sampling: gpu64-window **writes** it serviced, `FIRE` dispatches included; same format |
 | 56 | 4 | Bus sampling: reads at no readable register, writes at no writable register (2 bytes each, saturating) |
 | 60 | 4 | Bus sampling: last bad read address, OR of every bad read address, AND of every bad read address, last bad write address |
 | 64 | 4 | Commands **dispatched**, full 32-bit little-endian and **not** saturating |
 | 68 | 4 | Dispatches that arrived with `SEQ` unchanged since the previous one; same format |
-| 72 | 4 | Reads of an `ARG` register: the dummy read `sta ARG,y` emits, not a fault. Same format |
+| 72 | 4 | Reads of `$DFD9`: `RESULT` reads, plus the dummy read an indexed store into `DATA` emits. Not a fault. Same format |
 | 76 | 1 | Destructive class 1 opcodes refused for want of the one-shot key in `ARG15` (saturating) |
-| 77 | 1 | `CMD_LO` of the **last** such refusal — the opcode a phantom command arrived as |
+| 77 | 1 | `FIRE` of the **last** such refusal — the opcode a phantom command arrived as |
 | 78 | 1 | Times the live scene's active camera went away (saturating) |
 | 79 | 1 | `SCENE_RESET`s that ran against a scene that had an active camera (saturating) |
 | 80 | 2 | `SCENE_COMMIT`s that found the class 1 loop stopped and **re-started** it (saturating) |
@@ -231,20 +231,20 @@ contract.
 | 86 | 1 | Flag byte sampled at the **last** refusal — see the bit list below |
 | 87 | 1 | What stopped the class 1 loop last: 0 nothing, 1 the `LOOP_STOP` opcode, 2 `SCENE_RESET`, 3 a session teardown (C64 reset), 4 boot, 5 the `FULL_RESET` opcode |
 | 88 | 2 | Times the loop went running → stopped (saturating) |
-| 90 | 2 | `CMD_LO` and `CMD_HI` of the last refusal |
+| 90 | 2 | `FIRE` and `CLASS` of the last refusal |
 | 92 | 1 | The same flag byte as 86, sampled **now** |
 | 93 | 1 | `SEQ` the dispatch that stopped the class 1 loop was acting on |
 | 94 | 1 | `SEQ` the dispatch *before* that one was acting on |
-| 95 | 1 | `CMD_LO` of that previous dispatch |
+| 95 | 1 | `FIRE` of that previous dispatch |
 
-Bytes 44-47 are 0 for every program that writes `CMD_LO` with a plain `sta`,
+Bytes 44-47 are 0 for every program that writes `FIRE` with a plain `sta`,
 which is every program in this tree. A non-zero value there means something
-is doing `inc $DF51` or an indexed store whose dummy read lands in `$DFxx` —
+is doing `inc FIRE` or an indexed store whose dummy read lands in `$DFxx` —
 safe, and handled, but worth knowing about.
 
 Bytes 48-63 count what the polling loop actually saw on the bus, which is
 what makes a lost access measurable from the C64 side. Count your own
-accesses to `$DF50-$DF68` between two `GET_HEALTH` calls and compare:
+accesses to `$DFD8-$DFDE` between two `GET_HEALTH` calls and compare:
 
 - **Fewer seen than issued** — an access was never sampled at all. The C64
   read a floating bus, which answers `$FF`.
@@ -255,17 +255,17 @@ accesses to `$DF50-$DF68` between two `GET_HEALTH` calls and compare:
 Bytes 76-79 are the one-shot key's ledger — see "The key byte" in
 [class1-3d-mesh-reference.md](class1-3d-mesh-reference.md). Byte 77 is the
 reading that matters: it names the opcode of the last destructive command
-refused for want of the key, which is how a mis-sampled `CMD_LO` gets
+refused for want of the key, which is how a mis-sampled `FIRE` gets
 identified rather than merely survived. Bytes 78 and 79 count the damage
 that was *not* prevented, so a run can tell "the gate caught it" from "it
 never happened".
 
-Bytes 72-75 are the exception to "bad reads are faults", and are counted
-apart from byte 56 for that reason. `sta ARG,y` — the ordinary way to stage
-an argument block — makes the 6502 spend a dead cycle *reading* the address
-it is about to write. `ARG` registers are write-only, so that read answers
-`$FF`, the 6502 throws the byte away, and nothing is wrong. Before these
-bytes existed the idiom read as a 4.3% mis-sample rate.
+Bytes 72-75 count reads of `$DFD9`. Before the 2026-11-17 compact port they
+separated a harmless idiom from real faults: `sta ARG,y` made the 6502 spend
+a dead cycle *reading* a write-only register, and those reads looked like a
+4.3% mis-sample rate. Every port register is now readable, so no read is
+scored bad for that reason; the counter is kept so the block's layout does
+not move, and it now mostly counts your `RESULT` reads.
 
 Because bytes 48-55 are the denominators for a rate, they are the one part
 of this block that does not saturate. They wrap at 2^32 and callers are
@@ -277,7 +277,7 @@ sequence-number protocol. If your `SEQACK` read does not match the `SEQ` you
 wrote, three different things could have gone wrong and they have different
 fixes; these two counters, differenced across the run, separate them:
 
-- **Dispatches short of the commands you sent** — the `CMD_LO` writes were
+- **Dispatches short of the commands you sent** — the `FIRE` writes were
   lost, and those commands never ran at all.
 - **Dispatches match, byte 68 up by your mismatch count** — every command
   ran; it was the `SEQ` writes that were lost, so the commands executed
@@ -314,11 +314,11 @@ difference `93 - 94`: how far the sequence number moved for the dispatch that
 stopped the loop.
 
 - **1** (or **3** if your counter skips values, as ours skips `0` and `$FF`)
-  — a real command arrived. Its `CMD_LO` byte was what was wrong, so the
+  — a real command arrived. Its `FIRE` byte was what was wrong, so the
   write was sampled but its *data* was not what you sent. A sequence number
   cannot detect that.
 - **0** — no command arrived at all: `SEQ` did not move, so nothing wrote it.
-  Something put a `$07` in `CMD_LO` that your program did not send.
+  Something put a `$07` in `FIRE` that your program did not send.
 - **anything else** — commands were lost either side of this one as well.
 
 Byte 95 names the opcode that ran immediately before, which says where in
@@ -363,7 +363,7 @@ Matrices are row-major. A matrix operand is addressed with a **compact**
 descriptor (space + addr, no length — the op's dimension arguments imply
 the byte count). Any dimension of 0 is `BAD_ARGS`. An operand or
 destination whose implied extent runs past its space is `OUT_OF_RANGE`. All
-results are written back to their destination before the `CMD_LO` write
+results are written back to their destination before the `FIRE` write
 that started the command returns.
 
 A vector is a 1×N (or N×1) matrix — there is no separate vector opcode set.
@@ -380,12 +380,13 @@ for class 0's original design rationale.
 ## The readback fence (`SET_DMA_WINDOW`, $0C)
 
 Every opcode that hands data back to the C64 takes its destination address in
-`ARG` bytes, and no `ARG` byte is covered by `SEQ`/`SEQACK`. One dropped store
-therefore does not produce a failed readback — it produces a **successful**
-readback to an address you never named, written by the Pi, into a C64 that is
+argument bytes. A dropped one is caught — the stream comes up short and the
+command is refused with `ARG_COUNT` — but a byte that arrives with a bit
+flipped is not. It does not produce a failed readback — it produces a
+**successful** readback to an address you never named, written by the Pi, into a C64 that is
 halted while it happens. If that address is inside your program, your program
 is gone, and no amount of retrying or re-sending repairs it. This is the only
-direction in which a lost register write can damage the C64 rather than the
+direction in which a bad register write can damage the C64 rather than the
 scene.
 
 `SET_DMA_WINDOW` is the fence. Declare the buffer you read into, once, before
@@ -393,20 +394,19 @@ the first readback:
 
 ```asm
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	#argw 0, hbuf			; base
 	#argw 2, 128			; length
 	lda #OP_SET_DMA_WINDOW
-	sta CMD_LO
+	sta FIRE
 ```
 
 After that a readback aimed anywhere else answers `OUT_OF_RANGE` ($03) and
-writes nothing. A dropped `ARG` byte becomes an error code you can see instead
+writes nothing. A wrong destination byte becomes an error code you can see instead
 of damage you cannot.
 
-**Confirm it landed.** `ARG` registers are not readable — the register file
-answers `$FF` to everything except `STATUS`, `ERRCODE`, `RESULT` and `SEQACK` —
-so `RESULT` carries the echo: `ARG0 ^ ARG1 ^ ARG2 ^ ARG3 ^ $A5`. Compare it,
+**Confirm it landed.** Argument bytes cannot be read back — `$DFD9` reads as
+`RESULT` — so `RESULT` carries the echo: `ARG0 ^ ARG1 ^ ARG2 ^ ARG3 ^ $A5`. Compare it,
 and send the command again if it does not match. Do **not** refuse to start if
 it never matches: a program with no window is exactly as safe as every program
 written before this opcode existed, and giving up is the more expensive

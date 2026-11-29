@@ -7,8 +7,7 @@
 ;
 ; THE PICTURES COME FROM STUNTS.REU
 ;
-; stunts.reu is the REU image the player selects in the RAD menu with
-; this PRG; gpu64 reads levels and pictures from nowhere else, and knows
+; stunts.reu is the pack the PRG loads with LOAD_PACK at start-up; gpu64 reads levels and pictures from nowhere else, and knows
 ; nothing about this game. LEVEL_PICTURE draws out of it (stunt_pics.py
 ; makes it). Nothing crosses the bus but the command.
 ;

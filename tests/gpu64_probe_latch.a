@@ -175,16 +175,7 @@
 ;      (at your option) any later version.
 ;
 
-CMD_HI   = $df50
-CMD_LO   = $df51
-STATUS   = $df52
-ERRCODE  = $df53
-ID_LO    = $df54
-ID_HI    = $df55
-ARG      = $df56
-RESULT   = $df66
-SEQ      = $df67
-SEQACK   = $df68
+	.include "gpu64_port.inc"	; the register port, $DFD8-$DFDE
 
 ERR_BUSY = $07
 
@@ -366,8 +357,8 @@ start
 	bne allDone
 
 	; Rung 4 -- register WRITES inside the armed window, with no dispatch
-	; and therefore no DMA hold. SEQ, CMD_HI and ARG0 all go through
-	; gpu64_apiWriteReg() as plain stores; only a CMD_LO write dispatches.
+	; and therefore no DMA hold. SEQ, CLASS and ARG0 all go through
+	; gpu64_apiWriteReg() as plain stores; only a FIRE write dispatches.
 	; So this is FLIN's traffic on the bus with FLIN's hold removed, which
 	; is the one-bit split between "the write collides with the armed
 	; commit" and "the dispatch hold is required".
@@ -423,7 +414,7 @@ allDone
 	jsr removeTraps
 
 	lda #0
-	sta CMD_HI
+	sta CLASS
 
 	; Park the cursor below the report so BASIC's READY. does not scroll
 	; the thing the operator came to read off the top of the screen.
@@ -447,46 +438,46 @@ doSetup
 	; viewport 256x160, centred -- the same one gpu64_loop_test uses, so
 	; core 1's per-frame clear and cache clean cover the same area.
 	lda #32
-	sta ARG+0
+	#stad 0
 	lda #0
-	sta ARG+1
+	#stad 1
 	lda #20
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	lda #<256
-	sta ARG+4
+	#stad 4
 	lda #>256
-	sta ARG+5
+	#stad 5
 	lda #<160
-	sta ARG+6
+	#stad 6
 	lda #>160
-	sta ARG+7
+	#stad 7
 	lda #OP_SET_VIEWPORT
-	jsr cmd1
+	#kcmd1
 	jsr logSetup
 
 	; perspective: fov $2AAB (60 degrees), near 1.0, far 120.0 (8.8)
 	lda #$AB
-	sta ARG+0
+	#stad 0
 	lda #$2A
-	sta ARG+1
+	#stad 1
 	lda #$00
-	sta ARG+2
+	#stad 2
 	lda #$01
-	sta ARG+3
+	#stad 3
 	lda #$00
-	sta ARG+4
+	#stad 4
 	lda #$78
-	sta ARG+5
+	#stad 5
 	lda #OP_SET_PERSPECTIVE
-	jsr cmd1
+	#kcmd1
 	jsr logSetup
 
 	lda #0
-	sta ARG+0
+	#stad 0
 	lda #OP_SET_BACKGROUND
-	jsr cmd1
+	#kcmd1
 	jsr logSetup
 
 	lda #<CAM_ID
@@ -494,7 +485,7 @@ doSetup
 	lda #>CAM_ID
 	sta ID_HI
 	lda #OP_CREATE_CAMERA
-	jsr cmd1
+	#kcmd1
 	jsr logSetup
 
 	lda #<CAM_ID
@@ -502,7 +493,7 @@ doSetup
 	lda #>CAM_ID
 	sta ID_HI
 	lda #OP_SET_ACTIVE_CAMERA
-	jsr cmd1
+	#kcmd1
 	jsr logSetup
 
 	rts
@@ -536,6 +527,7 @@ nopLoop
 	jsr setStage
 	lda #OP_NOP
 	jsr cmdSeq0
+	#argsync 0
 	jsr tally
 	lda #$11
 	jsr setStage
@@ -558,9 +550,10 @@ flip0Loop
 	lda #$20
 	jsr setStage
 	lda #0				; 0 = flip now, inside this dispatch's hold
-	sta ARG+0
+	#stad 0
 	lda #OP_PAGE_FLIP
 	jsr cmdSeq0
+	#argsync 0
 	jsr tally
 	lda #$21
 	jsr setStage
@@ -583,9 +576,10 @@ fliwLoop
 	lda #$40
 	jsr setStage
 	lda #1				; 1 = defer to the vblank boundary
-	sta ARG+0
+	#stad 0
 	lda #OP_PAGE_FLIP
 	jsr cmdSeq0
+	#argsync 0
 	jsr tally
 	lda #$41
 	jsr setStage
@@ -644,9 +638,10 @@ flisLoop
 	; No flip in flight: arm one. This is the only dispatch in the rung,
 	; and it happens with the window closed -- exactly as FLIW's do.
 	lda #1				; 1 = defer to the vblank boundary
-	sta ARG+0
+	#stad 0
 	lda #OP_PAGE_FLIP
 	jsr cmdSeq0
+	#argsync 0
 	jsr tally
 	jmp flisNext
 flisStore
@@ -663,15 +658,15 @@ flisNext
 	beq flisLoop
 	jmp finishPhase
 
-; cmd0's writes with the dispatch trigger removed: CMD_LO is never
+; cmd0's writes with the dispatch trigger removed: FIRE is never
 ; touched, so reuUsingPolling() samples and stores these and never takes
 ; the bus (gpu64_apiWriteReg() in gpu64_api.h).
 storeOnly
 	jsr nextSeq
 	ldx #0
-	stx CMD_HI
+	stx CLASS
 	lda #1
-	sta ARG+0
+	#stad 0
 	rts
 
 ; Rung 5. STATUS is read to decide which opcode to send, so that the
@@ -696,9 +691,11 @@ flinLoop
 	bne flinNop
 	; No flip in flight: arm one, and open a new window.
 	lda #1				; 1 = defer to the vblank boundary
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	lda #OP_PAGE_FLIP
 	jsr cmdSeq0
+	#argsync 0
 	jmp flinTally
 flinNop
 	; A flip IS in flight, so this dispatch lands inside the armed window --
@@ -706,6 +703,7 @@ flinNop
 	; identical DMA hold, and cannot answer BUSY.
 	lda #OP_NOP
 	jsr cmdSeq0
+	#argsync 0
 flinTally
 	jsr tally
 	lda #$51
@@ -730,9 +728,10 @@ flipLoop
 	; the register-write pressure is part of what this measures, and
 	; stage 16's own frame writes arguments too.
 	lda #1				; 1 = defer to the vblank boundary
-	sta ARG+0
+	#stad 0
 	lda #OP_PAGE_FLIP
 	jsr cmdSeq0
+	#argsync 0
 	jsr tally
 	lda #$11
 	jsr setStage
@@ -745,9 +744,9 @@ runRend
 	; LOOP_START, logged as setup step 5. If it fails there is nothing to
 	; measure, so the rung is skipped and the FF/00 in SETUP says why.
 	lda #0
-	sta ARG+0
+	#stad 0
 	lda #OP_LOOP_START
-	jsr cmd1
+	#kcmd1
 	jsr logSetup
 	; Refreshed before the branch, not after it: if LOOP_START is what
 	; failed, its errcode is the single most useful byte on the screen and
@@ -772,6 +771,7 @@ rendLoop
 	jsr setStage
 	lda #OP_SCENE_COMMIT
 	jsr cmdSeq1
+	#argsync 0
 	jsr tally
 	lda #$11
 	jsr setStage
@@ -781,10 +781,12 @@ rendLoop
 	jsr finishPhase
 
 	; LOOP_STOP carries the one-shot key in ARG15 -- gpu64_api.h.
+	#argat 15
 	lda #$a5
-	sta ARG+15
+	#stad 15
 	lda #OP_LOOP_STOP
 	jmp cmd1
+	#argsync 0
 
 ; ----------------------------------------------------------------------
 ; The shared iteration machinery.
@@ -1092,40 +1094,40 @@ setStage
 ; ----------------------------------------------------------------------
 ; Command helpers.
 ;
-; Writing CMD_LO is what dispatches; CMD_HI is sticky and selects the class.
+; Writing FIRE is what dispatches; CLASS is sticky and selects the class.
 ; The C64 is DMA-halted for the whole dispatch, so there is nothing to poll
 ; and no handshake -- ERRCODE is valid on the very next instruction.
 ; ----------------------------------------------------------------------
 
 cmd0
 	ldx #0
-	stx CMD_HI
-	sta CMD_LO
+	stx CLASS
+	#fireop
 	lda ERRCODE
 	rts
 
 cmd1
 	ldx #1
-	stx CMD_HI
-	sta CMD_LO
+	stx CLASS
+	#fireop
 	lda ERRCODE
 	rts
 
 ; A = opcode. Same contract as cmd0/cmd1, but also writes an incrementing
 ; SEQ before dispatch and checks SEQACK after it -- detector only, no
 ; retry (dev/reliability_protocol_design.md). A mismatch means the SEQ
-; write, an ARG write or CMD_LO itself was not sampled by
+; write, an ARG write or FIRE itself was not sampled by
 ; reuUsingPolling(): the pre-existing bus-reliability defect CLAUDE.md
 ; documents. Counted in missed, and NOT a verdict failure -- measuring its
 ; rate per rung is half the point of this program.
 cmdSeq0
 	jsr nextSeq
-	jsr cmd0
+	#kcmd0
 	jmp checkSeq
 
 cmdSeq1
 	jsr nextSeq
-	jsr cmd1
+	#kcmd1
 	jmp checkSeq
 
 ; Preserves A (the opcode); cycles SEQ over $01-$FE.
@@ -1507,19 +1509,19 @@ rowDone
 
 doHealth
 	lda #0
-	sta ARG+0			; GPU64_SPACE_C64
+	#stad 0			; GPU64_SPACE_C64
 	lda #<healthBuf
-	sta ARG+1
+	#stad 1
 	lda #>healthBuf
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	lda #36
-	sta ARG+4
+	#stad 4
 	lda #0
-	sta ARG+5
+	#stad 5
 	lda #OP_GET_HEALTH
-	jsr cmd0
+	#kcmd0
 	sta healthErr
 
 showHealth

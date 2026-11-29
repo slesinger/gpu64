@@ -26,8 +26,7 @@ Claude Code reads `AGENTS.md` / `CLAUDE.md` in the repo root, which routes it to
 
 > What is gpu64, and how do you build and test a program for it?
 
-It should mention the C64/Pi split, `tools/examples.sh`, and pressing `T` to
-REU in the RAD menu. If it does not, tell it to read `docs/ai/AGENTS.md`.
+It should mention the C64/Pi split and `tools/examples.sh`. If it does not, tell it to read `docs/ai/AGENTS.md`.
 
 ## The loop
 
@@ -40,8 +39,8 @@ REU in the RAD menu. If it does not, tell it to read `docs/ai/AGENTS.md`.
    rendered frame. Ask to see the picture.
 4. **You put the SD card in your PC** and tell the agent where it is mounted:
    "the card is at `/media/me/SIDEKICK`, deploy it."
-5. **You put the card back**, power the C64, press `T` in the RAD menu until it
-   says `REU`, pick the program, run it.
+5. **You put the card back**, power the C64 and load the program. gpu64
+   is running from power-on; there is nothing to select.
 6. **You tell it what happened**, in plain words. "The ship flickers after
    about a minute." "Nothing on HDMI."
 

@@ -19,17 +19,20 @@ thousands — but it is not zero, it is not going to be fixed, and it varies by
 more than an order of magnitude between sessions, so it cannot be budgeted for
 by measuring it once.
 
-`SEQ`/`SEQACK` detect a dropped write, but only for two of them:
+`SEQ`/`SEQACK` detect a dropped `SEQ` or `FIRE` write, and the argument
+stream detects a dropped argument byte. Not every write is covered:
 
-| Write | Covered by `SEQACK`? |
+| Write | Detected? |
 |---|---|
-| `SEQ` | yes |
-| `CMD_LO` (the opcode, which triggers the dispatch) | yes |
-| `ARG0`-`ARG15` | **no** |
+| `SEQ` | yes, by `SEQACK` |
+| `FIRE` (the opcode, which triggers the dispatch) | yes, by `SEQACK` |
+| `DATA` (an argument byte) | yes — the stream comes up short and the command is refused with `ARG_COUNT` |
+| `PTR` | mostly — the bytes after it land in the wrong slots, so a needed slot is usually left empty |
 | `ID_LO`/`ID_HI` | **no** |
+| a byte that arrives with a **bit flipped** | **no**, unless the command carries the check byte |
 
 So the failure that matters is not a command that vanished — you would see
-that — it is a command that **half arrived**. The dispatch runs, `ERRCODE`
+that — it is a command that **arrived wrong**. The dispatch runs, `ERRCODE`
 says `OK`, `SEQACK` matches, and one argument byte holds whatever was there
 before.
 
@@ -167,12 +170,12 @@ the program does write, in a run where it never did.
 
 When `SEQACK` does report a drop and you re-issue the command, **write the
 arguments again first**. The whole reason the retry exists is that the lost
-write may have been one of them, and the `ARG` window still holds whatever did
-land. Re-firing `CMD_LO` on its own re-runs the command with the same broken
-arguments.
+write may have been one of them — and in any case `FIRE` empties the argument
+stream, so whatever did land is gone. Re-firing `FIRE` on its own runs the
+command with no arguments, which it refuses with `ARG_COUNT`.
 
-The `ARG` registers are write-only; reading them back samples a floating bus,
-not what you staged. Compare against your own source bytes instead.
+Argument bytes cannot be read back: `$DFD9` reads as `RESULT`. Compare against
+your own source bytes instead.
 
 ### Do not mark it sent until it is
 
@@ -234,12 +237,12 @@ then, so there is no reason to call them only when something looks off.
 
 These exist because of what the E1M1 demo's first bench session showed:
 **creation is not only a setup-time risk.** Every `CREATE_*` replaces a live id,
-and a single flipped bit in `CMD_LO` turns a `SET_POSITION` ($30) into
+and a single flipped bit in `FIRE` turns a `SET_POSITION` ($30) into
 `CREATE_OBJECT` ($20), a `SET_ORIENTATION` ($31) into `CREATE_CAMERA` ($21), a
 `SET_VISIBLE` ($24) into `CREATE_SPRITE` ($25). With the id intact it lands on
 the node you meant; with a flipped `ID_LO` it lands on a wall. Either way the
 node is now a different kind of node, and no transform ever turns it back.
-A flipped `CMD_HI` is the same story in class 0: `SET_POSITION` becomes
+A flipped `CLASS` is the same story in class 0: `SET_POSITION` becomes
 `PAL_SET` and a palette entry becomes a coordinate.
 
 Your own camera is exposed the same way, and it is yours to repair. If a

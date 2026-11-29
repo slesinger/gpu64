@@ -114,8 +114,8 @@
 ;
 ;      Bench run 38 walked E1M1 cleanly for a few seconds, then the view
 ;      jumped and later the colours went. Both are one lost bus bit away:
-;      a flipped CMD_HI makes SET_POSITION a class 0 PAL_SET, and a flipped
-;      CMD_LO makes it CREATE_OBJECT, which replaces whatever node it hits
+;      a flipped CLASS makes SET_POSITION a class 0 PAL_SET, and a flipped
+;      FIRE makes it CREATE_OBJECT, which replaces whatever node it hits
 ;      -- the camera included. Retained state stays broken until something
 ;      writes it again, so two refresh rings run one step a frame each: the
 ;      scene-wide state (view, light, active camera, palette, readback
@@ -635,12 +635,13 @@ levelSetup
 ; has to come before the viewport because it restores the state defaults.
 ; ======================================================================
 	lda #1
-	sta CMD_HI
+	sta CLASS
 
-	lda #KEY_DESTRUCTIVE
-	sta ARG+15
+	jsr keyDestr			; ARG15 = KEY_DESTRUCTIVE
+	#argsync 16
 	lda #OP_SCENE_RESET
 	jsr cmd1
+	#argsync 0
 	sta resErr
 
 	#argw 0, 0
@@ -649,6 +650,7 @@ levelSetup
 	#argw 6, VP_H
 	lda #OP_SET_VIEWPORT
 	jsr cmd1
+	#argsync 0
 	sta vpErr
 
 	lda #FOV_IX0
@@ -680,13 +682,14 @@ loadLevel
 	; ARG6 is the level slot: slot n-1 of the REU level pack for E1Mn.
 	; ARG7 = ARG6 ^ $5A or the Pi takes slot 0.
 	lda lvSlot
-	sta ARG+6
+	#stad 6
 	eor #$5a
-	sta ARG+7
-	lda #KEY_DESTRUCTIVE
-	sta ARG+15
+	#stad 7
+	jsr keyDestr			; ARG15 = KEY_DESTRUCTIVE
+	#argsync 16
 	lda #OP_LOAD_LEVEL
 	jsr cmd1
+	#argsync 0
 	sta loadErr
 	beq loadArmed
 	; A slot the Pi has no level for answers BAD_ARGS (a smaller pack in
@@ -713,7 +716,7 @@ loadArmed
 
 stepLoop
 	; Checked, with no arguments: a LEVEL_STEP that arrives with any byte
-	; flipped -- CMD_HI into a class that does not exist was the one that
+	; flipped -- CLASS into a class that does not exist was the one that
 	; ended runsim --bus-fault=data:97 at step $1D -- is refused before it
 	; runs and sent again by stage2, where it used to end the program.
 	lda #0
@@ -772,6 +775,7 @@ stepDone
 	#id16 CAM_ID
 	lda #OP_SET_ACTIVE_CAMERA
 	jsr cmd1
+	#argsync 0
 	sta camErr
 
 	jsr seedCamera
@@ -802,9 +806,10 @@ stepDone
 	jsr mfInit			; the muzzle flash's light node
 
 	lda #0
-	sta ARG+0
+	#stad 0
 	lda #OP_LOOP_START
 	jsr cmd1
+	#argsync 0
 	sta loopErr
 
 	lda #3
@@ -938,15 +943,16 @@ frNoTick2
 	jsr clkLap
 
 	; Checked like everything stage2 sends; with no ID and no arguments the
-	; check is a constant. A commit whose CMD_LO arrives as some other
+	; check is a constant. A commit whose FIRE arrives as some other
 	; opcode is then refused instead of obeyed, and the next frame commits.
 	lda #0
 	sta ID_LO
 	sta ID_HI
-	lda #KEY_CHECKED ^ 1 ^ OP_SCENE_COMMIT
-	sta ARG+14
+	#argsync 0			; the check pair trails the (no) arguments:
+	lda #KEY_CHECKED ^ 1 ^ OP_SCENE_COMMIT	;   the Pi moves it to
+	#stad 0				;   ARG14/15, so no PTR write
 	lda #KEY_CHECKED
-	sta ARG+15
+	#stad 1
 	lda #OP_SCENE_COMMIT
 	jsr cmdSeq1
 	ldx #MS_CMT
@@ -1025,11 +1031,11 @@ frDone
 finish
 	jsr sfxOff
 	lda #1
-	sta CMD_HI
+	sta CLASS
 	ldx #8
 fnStop
-	lda #KEY_DESTRUCTIVE
-	sta ARG+15
+	jsr keyDestr			; ARG15 = KEY_DESTRUCTIVE
+	#argsync 16
 	lda #OP_LOOP_STOP
 	jsr cmdSeq1
 	lda seqMiss
@@ -1040,7 +1046,7 @@ fnStopped
 	stx stopTry
 
 	lda #0
-	sta CMD_HI
+	sta CLASS
 
 	jsr showFrame
 
@@ -1090,9 +1096,11 @@ scGet
 	bpl -
 
 	#id16 CAM_ID
+	#argsync 0			; reached with the stream at ARG0
 	#argblob 0, SPACE_C64, camBuf, CAM_BUF_LEN
 	lda #OP_GET_TRANSFORM
 	jsr cmd1
+	#argsync 0
 	sta getErr
 	bne scRetry
 
@@ -1125,7 +1133,7 @@ scGot
 ; The readback fence, with its echo checked and three tries. Also a refresh
 ; ring entry: a phantom SET_DMA_WINDOW would aim the next health block at
 ; this program's code, and nothing else would ever move the window back.
-; Returns with CMD_HI = 0; every caller's next command is a cmd1, which sets
+; Returns with CLASS = 0; every caller's next command is a cmd1, which sets
 ; it again.
 setDmaWin
 	ldx #3
@@ -1380,9 +1388,11 @@ cmSend
 	cpx #CLIP_MVOFF
 	bne -
 
+	#argsync 0			; reached with the stream at ARG0
 	#argblob 0, SPACE_C64, clipBlk, CLIP_LEN
 	lda #OP_CLIP_MOVE
 	jsr cmd1
+	#argsync 0
 	sta clipErr
 
 	; ERRCODE is a diagnostic here and never a verdict. It is one register
@@ -2716,11 +2726,11 @@ wrDone
 ; start-up, and then never mentioned again:
 ;
 ;   * A command byte that arrives with one bit flipped is a different
-;     command. CMD_HI 1 -> 0 makes class 1's SET_POSITION ($30) class 0's
+;     command. CLASS 1 -> 0 makes class 1's SET_POSITION ($30) class 0's
 ;     PAL_SET, and SET_ORIENTATION ($31) class 0's PAL_LOAD: the camera's
 ;     own bytes, written into the palette. tools/prgsim reproduces it with
 ;     --bus-fault=data:N.
-;   * A flipped CMD_LO turns one class-1 opcode into another, and the
+;   * A flipped FIRE turns one class-1 opcode into another, and the
 ;     arguments still staged from the last command are very often valid
 ;     for it -- which is how a field of view changes by itself.
 ;   * A flipped ID byte sends the camera's position, or a door's, to a
@@ -2900,7 +2910,7 @@ rgDmaWin
 ; mesh and a position out of the level file -- so this program never knew
 ; either and cannot re-send them. It does not need to: LEVEL_NODE ($1C) asks
 ; the Pi to put one node back the way the file says. What the ring is
-; defending against is a phantom CREATE_*: one flipped CMD_LO bit makes a
+; defending against is a phantom CREATE_*: one flipped FIRE bit makes a
 ; SET_POSITION a CREATE_OBJECT, and CREATE_* replaces a live id by design,
 ; so a flipped ID byte as well leaves a wall that is a camera, a sprite, or
 ; an instance of a mesh nobody uploaded -- until something puts it back.
@@ -3110,6 +3120,7 @@ erTry
 	#argblob 0, SPACE_C64, entBlk, ENT_LEN
 	lda #OP_LEVEL_ENT
 	jsr cmd1
+	#argsync 0
 	bne erRetry
 
 	lda entBlk+ENT_OMAGIC
@@ -4769,7 +4780,7 @@ dtMulS
 ; --bus-fault=data:300 still put the camera 4, 8 or 128 units off for a
 ; frame and a door 8 units off until the refresh. So the block now carries
 ; its own check (GPU64_KEY_CHECKED, gpu64_api.h): ARG15 = $D0|n and ARG14 =
-; the XOR of that key, CMD_HI, CMD_LO, ID_LO, ID_HI and ARG0..n-1. The Pi
+; the XOR of that key, CLASS, FIRE, ID_LO, ID_HI and ARG0..n-1. The Pi
 ; refuses a block that does not add up with BAD_ARGS and executes nothing,
 ; and every command sent this way is absolute, so it is simply sent again.
 ; A firmware older than the check ignores the key and runs it unchecked.
@@ -4791,7 +4802,7 @@ stage2
 	txa
 	ora #KEY_CHECKED
 	sta stKey
-	eor #1				; CMD_HI: this is always class 1
+	eor #1				; CLASS: this is always class 1
 	eor stOp
 	eor stId
 	eor stId+1
@@ -4810,23 +4821,27 @@ st2Pass
 	sta ID_LO
 	lda stId+1
 	sta ID_HI
-	ldx stLast
-	bmi +
--	lda stBuf,x
-	sta ARG,x
-	dex
-	bpl -
-+	lda stChk
-	sta ARG+14
-	lda stKey
-	sta ARG+15
+	ldx #$ff			; ARG0..stLast, ascending: a stream
+-	cpx stLast			; X = $FF: no arguments at all
+	beq +
+	inx
+	lda stBuf,x
+	sta DATA
+	jmp -
++	lda stChk			; the check pair trails the arguments:
+	sta DATA			;   the Pi moves it to ARG14/15, so a
+	lda stKey			;   checked command costs no PTR write
+	sta DATA
 	dey
 	bne st2Pass
 	lda stOp
 	jsr cmd1
+	#argsync 0
+	cmp #ERR_ARG_COUNT		; a short stream: restage and resend
+	beq +
 	cmp #ERR_BAD_ARGS
 	bne st2Done
-	inc chkRetry
++	inc chkRetry
 	bne +
 	inc chkRetry+1
 +	dec stTry
@@ -4834,6 +4849,16 @@ st2Pass
 	lda #ERR_BAD_ARGS
 st2Done
 	cmp #0
+	rts
+
+
+; ARG15 = KEY_DESTRUCTIVE, for the class 1 opcodes that need it. The key
+; is the only argument they take, so the stream moves straight to ARG15
+; first. A subroutine because this block is full to $a000.
+keyDestr
+	#argat 15
+	lda #KEY_DESTRUCTIVE
+	#stad 15
 	rts
 
 ; ======================================================================
@@ -4849,28 +4874,28 @@ st2Done
 ; confusing error somewhere else entirely.)
 cmdClass0
 	ldx #0
-	stx CMD_HI
+	stx CLASS
 	jsr cEntry
-	; CMD_HI straight back to 1. Left at 0, every ARG byte the next class 1
+	; CLASS straight back to 1. Left at 0, every ARG byte the next class 1
 	; command stages goes out under class 0, and one of $0B that the bus
-	; turns into a CMD_LO write is a FULL_RESET: every page black, the
+	; turns into a FIRE write is a FULL_RESET: every page black, the
 	; loop stopped (2026-09-28 bench, "dark like powered off").
 	ldx #1
-	stx CMD_HI
+	stx CLASS
 	cmp #0
 	rts
 cmd1
 	ldx #1
-	stx CMD_HI
+	stx CLASS
 cEntry
-	sta CMD_LO
+	#fireop
 	lda ERRCODE
-	cmp #$0d			; the valid codes run $00-$0C
+	cmp #$0e			; the valid codes run $00-$0D
 	bcc c1Done
 	ldx #7
 c1ReRead
 	lda ERRCODE
-	cmp #$0d
+	cmp #$0e
 	bcc c1Done
 	dex
 	bne c1ReRead
@@ -4880,7 +4905,7 @@ c1ReRead
 +	lda #0				; report OK: the reply was lost, not the command
 c1Done
 	; Flags from the RETURN VALUE, not from the range test. Without this the
-	; Z flag a caller branches on is whatever `cmp #$0d` left behind -- which
+	; Z flag a caller branches on is whatever `cmp #$0e` left behind -- which
 	; for a perfectly good ERRCODE of 0 is Z CLEAR, so every `beq` on a
 	; successful command falls through into its own error path. Caught on a
 	; PC before the bench, which is what tools/prgsim is for.
@@ -4888,7 +4913,7 @@ c1Done
 	rts
 
 ; The same with a sequence number, which is the only detector there is for
-; a CMD_LO or SEQ write the polling loop did not sample. Leaves the answer
+; a FIRE or SEQ write the polling loop did not sample. Leaves the answer
 ; in seqErr and the verdict in seqMiss (0 = the command was seen).
 cmdSeq1
 	sta seqOp
@@ -4913,6 +4938,7 @@ csSeqOk
 	sta SEQ
 	lda seqOp
 	jsr cmd1
+	#argsync 0
 	sta seqErr
 
 	lda SEQACK
@@ -6058,7 +6084,7 @@ sinHi
 ; ($cc00 / $e000), which nothing else uses. The tune's .bin carries a
 ; two-byte load address, skipped here.
 ; ----------------------------------------------------------------------
-	.cerror * > $a000, "the game's code has grown into the tune at $a000"
+	.cerror * > $a000, format("the game's code has grown into the tune at $a000 (ends at $%04x)", *)
 	* = TUNE_INIT
 	.binary "gpu64_tune.bin", 2	; E-Quake tune 1, init $a000
 	.cerror * > LOGO_RLE
@@ -6109,4 +6135,73 @@ PJ_VARS					; gpu64_game_proj.inc's state, likewise
 	.endv
 	.include "gpu64_game_monsters.inc"
 	.include "gpu64_game_proj.inc"
-	.cerror * > PM_SCR, "the logo, the controls and the pause menu run into the pause's screen save"
+	.cerror * > PM_SCR, format("the logo, the controls and the pause menu run into the pause's screen save (ends at $%04x)", *)
+	; quake.reu, which sits next to the game (RAD card: next to quake.prg;
+	; C64 Ultimate: next to quake.d64, copied onto gpu64's card on the
+	; first launch), into REU space before anything draws out of it. Every
+	; block in RAM is full, so it runs from the pause menu's colour save and
+	; on into the logo's screen: `title` calls it once, at start-up, before
+	; the logo is drawn, the level scan fills the screen's tenants or the
+	; pause menu saves a colour. Nothing calls it again -- MAIN MENU goes
+	; back to tiMenu, not to title.
+	* = PM_COL
+	.include "gpu64_pack.inc"
+qLoadPack
+	lda #<qlpShow			; the loader's progress, every step
+	sta gpuPackHook+1
+	lda #>qlpShow
+	sta gpuPackHook+2
+	ldx #GPU_PACK_LOADING
+	lda #0
+	jsr qlpShow
+	jsr gpuLoadPack
+	.text "QUAKE.REU"
+	.byte 0
+	bcs qlpFail
+	rts
+qlpShow					; A = percent, X = phase
+	pha
+	txa
+	pha
+	lda #2
+	jsr dmRow
+	pla
+	beq qlpL
+	cmp #GPU_PACK_COPYING
+	beq qlpC
+	jsr dmText
+	.text "SAVING  QUAKE.REU ON GPU64 "
+	.byte 0
+	jmp qlpN
+qlpC	jsr dmText
+	.text "COPYING QUAKE.REU TO GPU64 "
+	.byte 0
+	jmp qlpN
+qlpL	jsr dmText
+	.text "LOADING QUAKE.REU          "
+	.byte 0
+qlpN	pla
+	jmp dmDecA
+qlpFail					; padded to 30: the row held up to 30
+	pha
+	lda #2
+	jsr dmRow
+	pla
+	cmp #GPU_PACK_NOT_IN_REU
+	beq qlpU
+	cmp #GPU_PACK_NO_REU
+	beq qlpR
+	jsr dmText
+	.text "PUT QUAKE.REU NEXT TO THE GAME"
+	.byte 0
+qlpH	jmp qlpH
+qlpU	jsr dmText
+	.text "C64U: LOAD QUAKE.REU INTO THE REU"
+	.byte 0
+	jmp qlpH
+qlpR	jsr dmText
+	.text "C64U: TURN ON ITS REU, 16 MB  "
+	.byte 0
+	jmp qlpH
+	.cerror * > LOGO_SCREEN + $400, "the start-up pack loader outgrew the pause's colour save and the logo's screen"
+	.cerror GPU_PACK_STAGE != LOGO_BITMAP, "the pack loader's staging is the logo's bitmap, drawn only after it"

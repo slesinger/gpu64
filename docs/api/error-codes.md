@@ -1,6 +1,6 @@
 # Error codes
 
-`ERRCODE` (`$DF53`) is written by **every** dispatch, success or failure —
+`ERRCODE` (`$DFDB`, read) is written by **every** dispatch, success or failure —
 there is no code path that leaves it stale. `STATUS` bit1 is exactly
 `ERRCODE != OK`, so a caller that only wants pass/fail can check one bit
 instead of decoding the value.
@@ -8,8 +8,8 @@ instead of decoding the value.
 | Code | Name | Meaning |
 |---|---|---|
 | $00 | `OK` | Command completed normally. |
-| $01 | `BAD_OPCODE` | `CMD_LO` named an opcode not defined for the current `CMD_HI` class. |
-| $02 | `BAD_CLASS` | `CMD_HI` named a class not compiled into this firmware build (see the info block's implemented-classes bitmap), or — for a batch op — a class-2 record referenced a batch kind the build doesn't support. |
+| $01 | `BAD_OPCODE` | `FIRE` named an opcode not defined for the current `CLASS` class. |
+| $02 | `BAD_CLASS` | `CLASS` named a class not compiled into this firmware build (see the info block's implemented-classes bitmap), or — for a batch op — a class-2 record referenced a batch kind the build doesn't support. |
 | $03 | `OUT_OF_RANGE` | An address, length, index, or dimension argument would read or write outside the space it names. Since `SET_DMA_WINDOW` ($0C), this also covers a writeback whose destination falls outside the C64 window you declared. |
 | $04 | `BAD_ARGS` | An argument combination is structurally invalid independent of range — e.g. a zero matrix dimension. |
 | $05 | `SINGULAR` | `MAT_INVERSE` was asked to invert a matrix with no inverse. |
@@ -20,19 +20,20 @@ instead of decoding the value.
 | $0A | `BAD_ID` | A resource id argument doesn't name a live resource. |
 | $0B | `NO_CAMERA` | Class-1-specific: the operation needs an active camera and there isn't one. `LOOP_START` checks this once, at the call; `SET_ACTIVE_CAMERA` is how you fix it. Destroying the active camera node clears it, so this can appear long after setup. |
 | $0C | `WORKER_TIMEOUT` | Class-1-specific: core 0 gave up waiting on core 1's render worker after a generous worst-case window. Designed to be unreachable in normal operation — if you see it, something is genuinely stuck, not just slow. |
+| $0D | `ARG_COUNT` | The argument stream was short: a byte the opcode reads did not arrive through `DATA` since the last `FIRE`. Nothing executed. `RESULT` holds the stream pointer the dispatch saw, i.e. how many bytes did arrive. Almost always a write the bus lost; write the arguments again and retry. See [the argument stream](overview.md#the-argument-stream). |
 
-## A value above `$0C` is not an error code
+## A value above `$0D` is not an error code
 
-The table above stops at `$0C`. If a read of `ERRCODE` — or of `STATUS`,
-`RESULT` or `SEQACK` — answers anything **above `$0C`**, no command failed and
+The table above stops at `$0D`. If a read of `ERRCODE` — or of `STATUS`,
+`RESULT` or `SEQACK` — answers anything **above `$0D`**, no command failed and
 the firmware did not write that value. It is what the C64 sees when its read
 of a gpu64 register was not serviced:
 
 - the polling loop never sampled the access, so nothing drove the data bus
   and the C64 latched whatever was there; or
 - the loop sampled the access at a *wrong* address (A4-A7 are multiplexed on
-  the cartridge port, so a mis-sample can only set those bits — `$DF53`
-  degrades to `$73` or `$D3`, both still at or above the gpu64 window), found no readable register there, and answered `$FF` deliberately;
+  the cartridge port, so a mis-sample can only set those bits — `$DFDB`
+  can only degrade to `$DFFB`, outside the gpu64 window), found no readable register there, and answered `$FF` deliberately;
   or
 - the firmware drove the data late enough that the C64 latched the previous
   cycle's value instead.
@@ -73,9 +74,10 @@ declare a spurious failure. Filter first, then test the bit you wanted.
 
 ### Bounded-lifetime state
 
-Because a dropped `ARG` or `ID` write is **not** covered by `SEQACK` — that
-check covers `SEQ` and `CMD_LO` only — a lost argument can leave a retained
-node holding a wrong transform indefinitely. The defence is not detection but
+Because a dropped `ID` write, or an argument byte that arrives with a bit
+flipped, is **not** detected — `SEQACK` covers `SEQ` and `FIRE`, the argument
+stream covers lost `DATA` writes — a bad command can leave a retained node
+holding a wrong transform indefinitely. The defence is not detection but
 expiry: re-send each node's state on a rotating schedule, so any single lost
 write is corrected within a bounded number of frames instead of lasting the
 session. One node's position and orientation per frame is about twenty

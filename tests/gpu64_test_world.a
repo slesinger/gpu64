@@ -74,7 +74,7 @@ start
 	#poison RB, 16, $aa
 	#argblob 0, SPACE_C64, RB, 16
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "GET INFO"
 
@@ -89,10 +89,10 @@ start
 
 	#argb 0, BG
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 
 	lda #R2_RESET
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "RESET"
 
@@ -101,11 +101,11 @@ start
 	#argw 4, 320
 	#argw 6, 200
 	lda #R2_SET_VIEW
-	jsr cmd2
+	#kcmd2
 	#argblob 0, SPACE_C64, 0, 0
 	#argb 6, 0
 	lda #R2_SET_COLORMAP
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "WORLD SETUP"
 
@@ -117,7 +117,7 @@ start
 
 	#r2drawworld 0, 1
 	lda #R2_DRAW_WORLD
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "WORLD EMPTY POOL"
 
@@ -128,13 +128,13 @@ start
 
 	#r2verts vertTab, NVERT
 	lda #R2_UPLOAD_VERTS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "UPLOAD VERTS"
 
 	#r2texinfo texinfoTab, NTI
 	lda #R2_UPLOAD_TEXINFO
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "UPLOAD TEXINFO"
 
@@ -145,14 +145,14 @@ start
 	#argw 6, 1
 	#argw 8, 0
 	lda #R2_UPLOAD_POLYS
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "WORLD BAD LEN"
 
 	; And the pool is still empty after that, not one face long.
 	#r2drawworld 0, 1
 	lda #R2_DRAW_WORLD
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "WORLD BAD LEN CLEAN"
 
@@ -160,7 +160,7 @@ start
 	; before anything is allocated.
 	#r2world polyFar, 1, R2_WORLD_MAX
 	lda #R2_UPLOAD_POLYS
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "WORLD PAST MAX"
 
@@ -170,19 +170,19 @@ start
 
 	#r2world polyFar, 1, 0
 	lda #R2_UPLOAD_POLYS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "UPLOAD POLYS 0"
 
 	#r2world polyNear, 1, 1
 	lda #R2_UPLOAD_POLYS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "UPLOAD POLYS 1"
 
 	#r2world polyTex, 1, 2
 	lda #R2_UPLOAD_POLYS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "UPLOAD POLYS 2"
 
@@ -193,13 +193,13 @@ start
 
 	#r2drawworld 0, 1
 	lda #R2_DRAW_WORLD
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "WORLD NO CAMERA"
 
 	#r2cam3 0, 0, 0, 0, 0, $a000
 	lda #R2_SET_CAMERA3D
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "SET CAMERA3D"
 
@@ -216,16 +216,16 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2drawworld 0, 1
 	lda #R2_DRAW_WORLD
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW WORLD"
 
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 1		; accepted
 	#expectw STATS+4, 0		; rejected
@@ -236,7 +236,7 @@ start
 
 	#stgRead RB, 78, 100, 4, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; x=78
 	#expectb RB+1, BG		; x=79
@@ -247,7 +247,7 @@ start
 
 	#stgRead RB, 238, 100, 4, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WFAR
 	#expectb RB+1, WFAR		; x=239, last column
@@ -264,14 +264,14 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2drawworld 1, 1
 	lda #R2_DRAW_WORLD
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#stgRead RB, 160, 30, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WNEAR		; row 30: only the near wall is here
 	#useacc
@@ -279,7 +279,7 @@ start
 
 	#stgRead RB, 100, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; column 100: the far wall's, empty
 	#useacc
@@ -292,14 +292,14 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2drawworld 0, 2
 	lda #R2_DRAW_WORLD
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 2		; both accepted
 	#expectw STATS+4, 0
@@ -309,7 +309,7 @@ start
 
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WNEAR		; the near wall owns the centre
 	#useacc
@@ -317,7 +317,7 @@ start
 
 	#stgRead RB, 100, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WFAR		; outside its columns, the far one
 	#useacc
@@ -333,13 +333,13 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2drawworld 0, 1
 	lda #R2_DRAW_WORLD
-	jsr cmd2
+	#kcmd2
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 1
 	#expectw STATS+8, 12800
@@ -348,7 +348,7 @@ start
 
 	#stgRead RB, 160, 30, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; and it is still the FAR wall
 	#useacc
@@ -363,26 +363,26 @@ start
 
 	#r2drawworld 2, 2
 	lda #R2_DRAW_WORLD
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "WORLD RANGE END"
 
 	#r2drawworld 3, 1
 	lda #R2_DRAW_WORLD
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "WORLD RANGE PAST"
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2drawworld 0, 0
 	lda #R2_DRAW_WORLD
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 0
 	#expectw STATS+6, 0
@@ -400,16 +400,16 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2drawworld 2, 1
 	lda #R2_DRAW_WORLD
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW WORLD TEX"
 
 	#stgRead RB, 90, 70, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, TEXBASE+2*4+3	; u=2 v=3
 	#useacc
@@ -417,7 +417,7 @@ start
 
 	#stgRead RB, 220, 120, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, TEXBASE+1*4+0	; u=1 v=0
 	#useacc
@@ -431,19 +431,19 @@ start
 
 	#r2world polyNear, 1, 0
 	lda #R2_UPLOAD_POLYS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "WORLD OVERWRITE"
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2drawworld 0, 1
 	lda #R2_DRAW_WORLD
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 30, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WNEAR		; slot 0 is the near wall now
 	#useacc
@@ -451,13 +451,13 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2drawworld 2, 1
 	lda #R2_DRAW_WORLD
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 90, 70, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, TEXBASE+2*4+3	; slot 2 untouched by that write
 	#useacc
@@ -471,13 +471,13 @@ start
 
 	#r2world 0, 0, 0
 	lda #R2_UPLOAD_POLYS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "WORLD DROP"
 
 	#r2drawworld 0, 1
 	lda #R2_DRAW_WORLD
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "WORLD DROPPED"
 
@@ -485,16 +485,16 @@ start
 	; what makes dropping the pool cheaper than RESET.
 	#r2world polyTex, 1, 0
 	lda #R2_UPLOAD_POLYS
-	jsr cmd2
+	#kcmd2
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2drawworld 0, 1
 	lda #R2_DRAW_WORLD
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 90, 70, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, TEXBASE+2*4+3
 	#useacc

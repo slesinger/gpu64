@@ -106,7 +106,7 @@ start
 	#argb 0, 3
 	#argcd 1, SPACE_C64, MC
 	lda #OP_FLT_IDENTITY
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "IDENTITY"
 
@@ -132,7 +132,7 @@ start
 	#argcd 7, SPACE_C64, vec3
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_FLT_MUL
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "MUL VECTOR"
 
@@ -151,7 +151,7 @@ start
 	#argcd 7, SPACE_C64, mulB
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_FLT_MUL
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectd MC2+0, E2_25			; 2*1 + 0.5*0.5
 	#expectd MC2+4, E4			; 2*2 + 0.5*0
@@ -173,7 +173,7 @@ start
 	#argcd 7, SPACE_C64, rowHalf
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_FLT_MUL
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectd MC2+0, EMHALF			; -1.0 * 0.5
 	#expectd MC2+4, EMQTR			; -1.0 * 0.25
@@ -188,7 +188,7 @@ start
 	#argcd 7, SPACE_C64, rowPos
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_FLT_MUL
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectd MC2+0, EM1
 	#useacc
@@ -206,7 +206,7 @@ start
 	#argcd 7, SPACE_C64, rowTwo
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_FLT_MUL
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectd MC2+0, E200			; 200.0, not a clamp
 	#useacc
@@ -219,7 +219,7 @@ start
 	#argcd 6, SPACE_C64, satA
 	#argcd 10, SPACE_C64, MC2
 	lda #OP_FLT_ADD
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectd MC2+0, E254			; 127.0 + 127.0
 	#expectd MC2+4, EM254
@@ -237,7 +237,7 @@ start
 	#argcd 6, SPACE_C64, addB
 	#argcd 10, SPACE_C64, MC2
 	lda #OP_FLT_ADD
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectd MC2+0, E1_5			; 1.0 + 0.5
 	#expectd MC2+4, E1			; 2.0 + -1.0
@@ -251,7 +251,7 @@ start
 	#argcd 6, SPACE_C64, addB
 	#argcd 10, SPACE_C64, MC2
 	lda #OP_FLT_SUB
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectd MC2+0, EHALF			; 1.0 - 0.5
 	#expectd MC2+4, E3			; 2.0 - -1.0
@@ -271,7 +271,7 @@ start
 	#argb 12, `(E2_5)
 	#argb 13, (E2_5) >> 24
 	lda #OP_FLT_SCALE
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectd MC2+0, E2_5			; 1.0 * 2.5
 	#expectd MC2+4, E1_25			; 0.5 * 2.5
@@ -288,7 +288,7 @@ start
 	#argcd 2, SPACE_C64, trA
 	#argcd 6, SPACE_C64, MC2
 	lda #OP_FLT_TRANSPOSE
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectd MC2+0, E1
 	#expectd MC2+4, E4
@@ -309,7 +309,7 @@ start
 	#argcd 1, SPACE_C64, invA
 	#argcd 5, SPACE_C64, MC2
 	lda #OP_FLT_INVERSE
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "INVERSE"
 
@@ -331,7 +331,7 @@ start
 	#argcd 7, SPACE_C64, MC2
 	#argcd 11, SPACE_C64, MC
 	lda #OP_FLT_MUL
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectd MC+0, E1
 	#expectd MC+16, E1
@@ -346,7 +346,7 @@ start
 	#argcd 1, SPACE_C64, singA
 	#argcd 5, SPACE_C64, MC2
 	lda #OP_FLT_INVERSE
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_SINGULAR
 	#check "SINGULAR"
 
@@ -365,7 +365,7 @@ start
 	#argb 0, 0
 	#argcd 1, SPACE_C64, MC2
 	lda #OP_FLT_IDENTITY
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "IDENTITY N0"
 
@@ -376,7 +376,7 @@ start
 	#argcd 7, SPACE_C64, mulB
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_FLT_MUL
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "MUL M0"
 
@@ -384,7 +384,7 @@ start
 	#argb 0, 128
 	#argcd 1, SPACE_C64, $4000
 	lda #OP_FLT_IDENTITY
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_OUT_OF_RANGE
 	#check "128 TOOBIG"
 
@@ -393,14 +393,14 @@ start
 	#argb 0, 128
 	#argcd 1, SPACE_C64, $4000
 	lda #OP_MAT_IDENTITY
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "128 FITS 8.8"
 
 	#argb 0, 3
 	#argcd 1, 9, MC2
 	lda #OP_FLT_IDENTITY
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_OUT_OF_RANGE
 	#check "BAD SPACE"
 

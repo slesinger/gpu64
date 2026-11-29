@@ -174,13 +174,14 @@ another **on the same model** -- the thing the menu does and a single-program
 desk run structurally cannot see. Off by default in `demos.sh` because it
 doubles the run.
 
-Deploy by copying the `.prg` files into `RAD_PRG/` on the card. RAD reads
-those at launch time, so unlike the kernel image they never go stale --
-but the card *accumulates*, and it has collected renamed and abandoned
-copies across the campaign. `SDCARD=<mountpoint> tools/deploy_prg.sh` copies
-everything this tree builds and removes any gpu64-named `.prg` on the card
-that it does not, leaving the user's own C64 software alone; `--dry-run`
-shows what it would do first.
+Deploy with `tools/deploy.sh --sd <mountpoint>`: it replaces
+`RAD_PRG/gpu64/` with the layout from `tools/layout.sh` (the same one a
+release ships), removes the old flat `gpu64*.prg` copies the card
+accumulated across the campaign, and refreshes `REU/` packs, all verified.
+The user's own C64 software is left alone. `--c64u <address>` does the same
+for a C64 Ultimate over FTP, as one `.d64` per program (its *Run* switches
+the cartridge port off, so programs there are Mounted and LOADed).
+`--with-dev` adds the hardware probes as `gpu64/4-dev/`.
 
 ## The API conformance suite
 

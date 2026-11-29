@@ -104,7 +104,7 @@ start
 	#poison RB, 16, $aa
 	#argblob 0, SPACE_C64, RB, 16
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "GET INFO"
 
@@ -119,12 +119,12 @@ start
 
 	#argb 0, BG
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 
 	; RESET also empties the depth buffer. Without that every assertion
 	; below would depend on which program ran before this one.
 	lda #R2_RESET
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "RESET"
 
@@ -134,23 +134,23 @@ start
 	#argw 4, 320
 	#argw 6, 200
 	lda #R2_SET_VIEW
-	jsr cmd2
+	#kcmd2
 	#argblob 0, SPACE_C64, 0, 0
 	#argb 6, 0
 	lda #R2_SET_COLORMAP
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "THING SETUP"
 
 	#r2sectors secTab, NSEC
 	lda #R2_SET_SECTORS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "SET SECTORS"
 
 	#r2cam 0, 0, 0, $0080, $0200, $a000
 	lda #R2_SET_CAMERA
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "SET CAMERA"
 
@@ -174,16 +174,16 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingA, 1
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW THINGS"
 
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 1		; accepted
 	#expectw STATS+4, 0		; rejected
@@ -192,7 +192,7 @@ start
 
 	#stgRead RB, 138, 100, 4, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; x=138
 	#expectb RB+1, BG		; x=139
@@ -203,7 +203,7 @@ start
 
 	#stgRead RB, 178, 100, 4, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, THA
 	#expectb RB+1, THA		; x=179, last column
@@ -214,7 +214,7 @@ start
 
 	#stgRead RB, 160, 78, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; y=78
 	#expectb RB+1, BG		; y=79
@@ -225,7 +225,7 @@ start
 
 	#stgRead RB, 160, 118, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, THA
 	#expectb RB+1, THA		; y=119, standing on the floor
@@ -242,16 +242,16 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch badThings, NBAD
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW BAD THINGS"
 
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 0		; none accepted
 	#expectw STATS+4, NBAD		; all rejected
@@ -264,10 +264,10 @@ start
 	; keep: rejected means the record was wrong, not that it missed.
 	#r2batch offThing, 1
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 1		; accepted
 	#expectw STATS+4, 0		; not rejected
@@ -284,19 +284,19 @@ start
 	; before anything is drawn against them.
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch2 wallW, 1
 	lda #R2_DRAW_SECTORS
-	jsr cmd2
+	#kcmd2
 	#r2batch thingB, 1		; z = 8, behind the wall at z = 4
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW BEHIND WALL"
 
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WALLC		; the wall, not the thing
 	#useacc
@@ -306,13 +306,13 @@ start
 	; itself draws and that the line above failed for the right reason.
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingB, 1
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, THB
 	#useacc
@@ -321,16 +321,16 @@ start
 	; And in front of the wall: C is at z = 2, the wall at z = 4.
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch2 wallW, 1
 	lda #R2_DRAW_SECTORS
-	jsr cmd2
+	#kcmd2
 	#r2batch thingC, 1
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, THC
 	#useacc
@@ -341,7 +341,7 @@ start
 	; and not the whole column range of the batch.
 	#stgRead RB, 118, 100, 4, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WALLC		; x=118, still wall
 	#expectb RB+1, WALLC		; x=119
@@ -358,13 +358,13 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingAB, 2		; A first, then B behind it
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, THA
 	#useacc
@@ -372,13 +372,13 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingBA, 2		; B first, then A in front of it
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, THA
 	#useacc
@@ -387,7 +387,7 @@ start
 	; B is inside A, so the corners of A must still be A in both.
 	#stgRead RB, 142, 82, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, THA
 	#useacc
@@ -397,13 +397,13 @@ start
 	; flash gets drawn over the world. B is further away and still wins.
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingAN, 2		; A, then B with NODEPTH
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, THB
 	#useacc
@@ -416,13 +416,13 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingQ, 1
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 145, 85, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, QTL
 	#useacc
@@ -430,7 +430,7 @@ start
 
 	#stgRead RB, 175, 85, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, QTR
 	#useacc
@@ -438,7 +438,7 @@ start
 
 	#stgRead RB, 145, 115, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, QBL
 	#useacc
@@ -446,7 +446,7 @@ start
 
 	#stgRead RB, 175, 115, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, QBR
 	#useacc
@@ -456,13 +456,13 @@ start
 	; places and the top stays the top.
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingQF, 1
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 145, 85, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, QTR
 	#useacc
@@ -470,7 +470,7 @@ start
 
 	#stgRead RB, 145, 115, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, QBR		; flipped across, not over
 	#useacc
@@ -480,13 +480,13 @@ start
 	; depth with them, so the key is a hole and not a black square.
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingQM, 1, 0, QTL
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 145, 85, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; the keyed quadrant is not drawn
 	#useacc
@@ -494,7 +494,7 @@ start
 
 	#stgRead RB, 175, 85, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, QTR		; and the others still are
 	#useacc
@@ -518,31 +518,31 @@ start
 	; so every record would be rejected and the caller would read OK.
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingA, 1, R2_BATCH_CAM3D
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "THING NO CAM3D"
 
 	#r2cam3 0, 0, $0080, 0, 0, $a000
 	lda #R2_SET_CAMERA3D
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "SET CAMERA3D"
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingA, 1, R2_BATCH_CAM3D
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW THINGS 3D"
 
 	#stgRead RB, 138, 100, 4, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; x=138
 	#expectb RB+1, BG		; x=139
@@ -553,7 +553,7 @@ start
 
 	#stgRead RB, 178, 100, 4, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, THA
 	#expectb RB+1, THA		; x=179, the same last column
@@ -564,7 +564,7 @@ start
 
 	#stgRead RB, 160, 78, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG
 	#expectb RB+1, BG
@@ -575,7 +575,7 @@ start
 
 	#stgRead RB, 160, 118, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, THA
 	#expectb RB+1, THA		; y=119, the same bottom
@@ -591,16 +591,16 @@ start
 	; mirrored to the far side.
 	#r2cam3 0, 0, $0080, 64, 0, $a000
 	lda #R2_SET_CAMERA3D
-	jsr cmd2
+	#kcmd2
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingY, 1, R2_BATCH_CAM3D
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 138, 100, 4, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+1, BG		; x=139
 	#expectb RB+2, THA		; x=140, exactly where +x put it
@@ -615,16 +615,16 @@ start
 	; two implementations were wrong the same way.
 	#r2cam3 0, 0, $0080, 0, 16, $a000
 	lda #R2_SET_CAMERA3D
-	jsr cmd2
+	#kcmd2
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingA, 1, R2_BATCH_CAM3D
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; row 100 is empty now
 	#useacc
@@ -632,7 +632,7 @@ start
 
 	#stgRead RB, 160, 160, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, THA		; and the thing is below it
 	#useacc
@@ -644,13 +644,13 @@ start
 	; same session.
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingA, 1
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, THA		; back on the 2D horizon
 	#useacc
@@ -676,13 +676,13 @@ dirLoop
 	sta thingD+13
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingD, 1
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	ldy dirIdx
 	lda RB+0
 	cmp dirWant,y
@@ -707,13 +707,13 @@ dirDone
 	sta thingD+13
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingD, 1
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, DVC+0		; view 0's colour, i.e. IDD itself
 	#useacc
@@ -727,18 +727,18 @@ dirDone
 	; a facing of 192 -- which was view 6 a moment ago -- is view 0.
 	#r2cam3 $0000, $fc00, $0080, 64, 0, $a000
 	lda #R2_SET_CAMERA3D
-	jsr cmd2
+	#kcmd2
 	lda #192
 	sta thingD3+13
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingD3, 1, R2_BATCH_CAM3D
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, DVC+0
 	#useacc
@@ -748,13 +748,13 @@ dirDone
 	sta thingD3+13
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch thingD3, 1, R2_BATCH_CAM3D
 	lda #R2_DRAW_THINGS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, DVC+3
 	#useacc

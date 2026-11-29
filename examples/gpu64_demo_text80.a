@@ -243,20 +243,20 @@ mainLoop
 	; because the address moves: this is the one place in these demos
 	; where gpu64 is told to read from a computed address.
 	lda #SPACE_C64
-	sta ARG+0
+	#stad 0
 	lda #<marqMsg
 	clc
 	adc marqOff
-	sta ARG+1
+	#stad 1
 	lda #>marqMsg
 	adc #0
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	lda #MARQ_LEN
-	sta ARG+4
+	#stad 4
 	lda #0
-	sta ARG+5
+	#stad 5
 	#argb 6, MARQ_COL
 	#argb 7, MARQ_ROW
 	#argb 8, YELLOW
@@ -309,9 +309,9 @@ cursDone
 	jmp setDone			; out of branch range from here
 setSwap
 	sta curSet
-	sta ARG+0
+	#stad 0
 	lda #OP_TEXT_CHARSET
-	sta CMD_LO
+	#fireop
 	lda curSet
 	beq capt0
 	#txtw 4, CAPT_ROW, setStr1, SET_LEN, LTGREEN, BLUE

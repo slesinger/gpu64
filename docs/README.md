@@ -3,15 +3,15 @@
 gpu64 turns a Raspberry Pi 3A+ cartridge into a second, independent HDMI
 screen for the Commodore 64 — not a VIC-II overlay, but a separate display
 (think C128's 80-column screen) that the 6502 drives through a small
-command API mapped into IO2 (`$DF50`-`$DF68`). A program writes arguments
-into `ARG0`-`ARG15`, then writes an opcode to `CMD_LO`; that write halts the
-C64 until gpu64 finishes and writes `ERRCODE`. Everything under `docs/`
+command API mapped into IO2 (`$DFD8`-`$DFDE`, seven registers). A program
+writes a command's argument bytes one after another to `DATA`, then writes
+an opcode to `FIRE`; that write halts the C64 until gpu64 finishes and writes `ERRCODE`. Everything under `docs/`
 documents that API from the point of view of someone writing a C64 program
 against it — a game, a demo, a CAD-style tool. Nothing here covers how
 gpu64 itself is built, tested, or debugged; that material lives in
 [`dev/`](../dev/) instead.
 
-Opcodes are grouped into **classes**, selected by `CMD_HI`:
+Opcodes are grouped into **classes**, selected by `CLASS`:
 
 - **Class 0** — 2D drawing, palette, blit, system/info, and the matrix
   coprocessor. Always compiled in; every program uses it.
@@ -41,6 +41,14 @@ be written as if they were settled:
   invisible to your program. Everything else is drawn as given; see
   [known-gaps.md](api/known-gaps.md) and
   [level-scale-visibility.md](api/level-scale-visibility.md).
+
+The freeze covers opcodes and what their bytes mean, not where the
+registers sit. On 2026-11-17 the port moved from 25 registers at
+`$DF50`-`$DF68` to seven at `$DFD8`-`$DFDE`, and argument bytes became a
+stream written through `DATA`
+([overview.md](api/overview.md#the-argument-stream)). Every opcode and
+argument layout is unchanged. A program built against the old port does not
+run on the new firmware; rebuild it against the current `sdk/gpu64.inc`.
 
 Two v1 rules are not optional for a program that runs for more than a few
 seconds, because the IO2 bus drops roughly one register write in tens of

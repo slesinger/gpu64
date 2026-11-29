@@ -14,9 +14,14 @@ it onto the hardware. Read it fully before writing code.
   divide, projection or per-pixel loop belongs in a gpu64 command, not in
   6502 code.
 - The C64's own VIC-II screen is unaffected and still available.
-- The 6502 talks to gpu64 through 25 registers at `$DF50-$DF68`: stage
-  arguments in `ARG0-ARG15`, write the opcode to `CMD_LO`. That write **halts
-  the C64 until the command finishes**; then read `ERRCODE`.
+- The 6502 talks to gpu64 through seven registers at `$DFD8-$DFDE`: write
+  a command's argument bytes in order to `DATA` (`ARG0` first; `PTR` skips
+  to a later slot), then the opcode to `FIRE`. That write **halts the C64
+  until the command finishes**; then read `ERRCODE`. A command missing any
+  byte it reads is refused with `ARG_COUNT`, and `FIRE` empties the stream,
+  so a retry must write its arguments again. Use the `#argb`/`#argw`/
+  `#argblob` macros: they fail the build if bytes are written out of
+  order.
 
 ## Repo map
 
@@ -111,20 +116,40 @@ device you were not told about.
 | What | Where on the card |
 |---|---|
 | A program | `<mount>/RAD_PRG/yourname.prg` |
-| A game's REU image | `<mount>/REU/` |
+| Its data file (loaded by `gpuLoadPack`) | next to it, same name: `<mount>/RAD_PRG/yourname.reu` |
 
 For one program, `cp prog.prg <mount>/RAD_PRG/` is the deployment. Do not
-name your own programs `gpu64*`: `tools/deploy_prg.sh` prunes unknown
-`gpu64*` files from the card. `SDCARD=<mount> tools/deploy_prg.sh --dry-run`
-shows what it would do to this repo's own programs.
+name your own programs `gpu64*` and do not put them in `RAD_PRG/gpu64/`:
+that folder belongs to this repo's programs and `tools/deploy.sh --sd <mount>`
+replaces it, and prunes stray `gpu64*.prg` from `RAD_PRG/`.
+
+On a C64 Ultimate a loose `.prg` cannot be used: its *Run* switches the
+cartridge port off. Put the program on a `.d64`
+(`c1541 -format "mine,01" d64 mine.d64 -write prog.prg MINE`) and have the
+human **Mount** it and type `LOAD"*",8,1` and `RUN`. If the C64U is on the
+network, `tools/deploy.sh --c64u <address>` puts this repo's programs on it
+the same way.
+
+This repo's programs always use one layout, from `tools/layout.sh`:
+`gpu64/1-games/`, `gpu64/2-examples/`, `gpu64/3-tests/` (`.prg` on the RAD
+card under `RAD_PRG/`, one `.d64` per program on a C64U).
 
 Then tell the human exactly what to do at the machine:
 
-1. Put the card back, power on.
-2. In the RAD menu, **press `T` until it reads `REU`**. Without this none of
-   gpu64 runs, and nothing on screen will say why.
-3. Pick the program from the menu and run it.
-4. Report what the HDMI screen and the C64 screen show.
+1. Put the card back, power on. gpu64 starts by itself and detects whether
+   it is in an original C64 or a C64 Ultimate; there is no mode to select.
+2. Load and run the program (original C64: the cartridge button opens the
+   RAD menu, which lists `RAD_PRG/`; C64 Ultimate: Mount the `.d64`, then
+   `LOAD"*",8,1` and `RUN`).
+3. Report what the HDMI screen and the C64 screen show.
+
+A program with a data file loads it itself with `LOAD_PACK`
+(`sdk/gpu64_pack.inc`); on an original C64 never tell the human to select
+an image. On a C64 Ultimate, the first time (or after the data file
+changed), the human loads the `.reu` into the C64U's REU in its file
+browser before step 2; the game copies it onto gpu64's card. A data file
+needs a stamp for that: `tools/pack_levels.py --stamp FILE` as the last
+build step (packs built by pack_levels.py have one).
 
 The card boots `kernel_rad.img`; its firmware is not built from this repo.
 

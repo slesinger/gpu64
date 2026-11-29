@@ -154,7 +154,7 @@ start
 
 	; --- class 2 from here on -----------------------------------------
 	lda #2
-	sta CMD_HI
+	sta CLASS
 	#cmd R2_RESET
 
 	; The 3D view is the top 160 rows. Every class 2 primitive is
@@ -253,9 +253,9 @@ frame
 	sta sprY
 	#argw 0, 112
 	lda sprY
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	#argw 4, 96
 	#argw 6, 96
 	#argb 8, 1			; a touch darker than the near wall
@@ -285,7 +285,7 @@ frDone
 	; Leave the last frame on the HDMI screen -- clearing it here would
 	; throw away the thing the demo was for.
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	jsr dmHold
 	rts
 
@@ -781,7 +781,7 @@ asrTmp
 ; ======================================================================
 statusBar
 	lda #0
-	sta CMD_HI
+	sta CLASS
 
 	#argw 0, 0
 	#argw 2, VIEW_H
@@ -811,7 +811,7 @@ statusBar
 	#argb 8, 7*32+20
 	#cmd OP_RECT_FILL
 
-	; Leave CMD_HI on class 0: the page flip and the vblank wait that
+	; Leave CLASS on class 0: the page flip and the vblank wait that
 	; follow are class 0 opcodes, and the #cmd2 macro puts the class
 	; back on its own next frame.
 	rts

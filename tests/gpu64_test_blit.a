@@ -109,7 +109,7 @@ start
 
 	#argb 0, BG
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "CLEAR"
 
@@ -119,14 +119,14 @@ start
 
 	#stgBlit tile, 100, 100, 8, 8
 	lda #OP_BLIT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "BLIT"
 
 	#poison RB, 64
 	#stgRead RB, 100, 100, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "BLIT READBACK"
 
@@ -141,7 +141,7 @@ start
 	#poison RB, 10
 	#stgRead RB, 100, 108, 10, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#setptr P1, RB
 	#setlen 10
 	lda #BG
@@ -158,14 +158,14 @@ start
 	#stgBlit tileKey, 120, 100, 8, 8
 	#argb 14, KEY
 	lda #OP_BLIT_KEYED
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "BLIT KEYED"
 
 	#poison RB, 64
 	#stgRead RB, 120, 100, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	; tileKey carries the key on its main diagonal, so those eight pixels
 	; must still be background and every other one must have been written.
@@ -184,11 +184,11 @@ start
 	; the source data.
 	#stgBlit tileKey, 140, 100, 8, 8
 	lda #OP_BLIT
-	jsr cmd0
+	#kcmd0
 	#poison RB, 64
 	#stgRead RB, 140, 100, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, KEY
 	#expectb RB+63, KEY
@@ -203,14 +203,14 @@ start
 	#poison RB, 64
 	#stgRead RB, 100, 100, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#stgBlit RB, 160, 100, 8, 8
 	lda #OP_BLIT
-	jsr cmd0
+	#kcmd0
 	#poison RB2, 64, $55
 	#stgRead RB2, 160, 100, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#setptr P1, RB
 	#setptr P2, RB2
 	#setlen 64
@@ -224,14 +224,14 @@ start
 
 	#stgBlit tile, -2, -2, 8, 8
 	lda #OP_BLIT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "BLIT CLIP TL"
 
 	#poison RB, 64
 	#stgRead RB, 0, 0, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	; Source (2,2) landed at page (0,0); source (7,7) at page (5,5).
 	#expectb RB+0, $22
@@ -244,14 +244,14 @@ start
 
 	#stgBlit tile, 316, 196, 8, 8
 	lda #OP_BLIT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "BLIT CLIP BR"
 
 	#poison RB, 64
 	#stgRead RB, 312, 192, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+36, $10			; source (0,0) at page (316,196)
 	#expectb RB+39, $13
@@ -271,7 +271,7 @@ start
 	#argw 10, 8
 	#argw 12, 8
 	lda #OP_BLIT
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "BLIT BAD LEN"
 
@@ -283,7 +283,7 @@ start
 	#argw 10, 0
 	#argw 12, 8
 	lda #OP_BLIT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "BLIT W0"
 
@@ -293,7 +293,7 @@ start
 	#argw 10, 8
 	#argw 12, 0
 	lda #OP_BLIT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "BLIT H0"
 
@@ -301,7 +301,7 @@ start
 	#poison RB, 64
 	#stgRead RB, 100, 150, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#setptr P1, RB
 	#setlen 64
 	lda #BG
@@ -316,7 +316,7 @@ start
 	#argw 10, 8
 	#argw 12, 8
 	lda #OP_BLIT
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_OUT_OF_RANGE
 	#check "BLIT OVERRUN"
 
@@ -327,7 +327,7 @@ start
 	#argw 10, 8
 	#argw 12, 8
 	lda #OP_BLIT
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_OUT_OF_RANGE
 	#check "BLIT BAD SPACE"
 
@@ -342,14 +342,14 @@ start
 	#argw 10, 8
 	#argw 12, 8
 	lda #OP_BLIT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "REU BLIT"
 
 	#poison RB, 64
 	#stgRead RB, 180, 100, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#setptr P1, tile
 	#setptr P2, RB
 	#setlen 64
@@ -370,7 +370,7 @@ start
 	#argw 10, 320
 	#argw 12, 25
 	lda #OP_BLIT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "BIG BLIT"
 
@@ -380,7 +380,7 @@ start
 	#argw 10, 320
 	#argw 12, 25
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "BIG READ"
 
@@ -415,7 +415,7 @@ start
 	#argw 10, 320
 	#argw 12, 25
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "BIG READ 2"
 
@@ -443,7 +443,7 @@ start
 	#argw 10, 320
 	#argw 12, 25
 	lda #OP_BLIT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "BIG BLIT 3"
 
@@ -453,7 +453,7 @@ start
 	#argw 10, 320
 	#argw 12, 25
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "BIG READ 3"
 

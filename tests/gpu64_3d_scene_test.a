@@ -72,12 +72,7 @@
 ;      (at your option) any later version.
 ;
 
-CMD_HI   = $df50
-CMD_LO   = $df51
-ERRCODE  = $df53
-ID_LO    = $df54
-ID_HI    = $df55
-ARG      = $df56
+	.include "gpu64_port.inc"	; the register port, $DFD8-$DFDE
 
 OP_CREATE_OBJECT = $20
 OP_DESTROY_NODE  = $22
@@ -138,10 +133,10 @@ fillLoop
 	lda curId+1
 	sta ID_HI
 	lda #0				; mesh id 0 -- never resolved here
-	sta ARG+0
-	sta ARG+1
+	#stad 0
+	#stad 1
 	lda #OP_CREATE_OBJECT
-	jsr cmd1
+	#kcmd1
 	cmp #ERR_OK
 	beq fillLoop
 	sta fillErr
@@ -160,10 +155,10 @@ fillLoop
 	sta ID_LO
 	lda #0
 	sta ID_HI
-	sta ARG+0
-	sta ARG+1
+	#stad 0
+	#stad 1
 	lda #OP_CREATE_OBJECT
-	jsr cmd1
+	#kcmd1
 	sta replaceErr
 
 	; --- the one-shot key: an UNKEYED destroy must be refused -----------
@@ -176,7 +171,7 @@ fillLoop
 	lda #0
 	sta ID_HI
 	lda #OP_DESTROY_NODE
-	jsr cmd1
+	#kcmd1
 	sta noKeyErr
 
 	; --- destroy that node, freeing its slot ---------------------------
@@ -184,10 +179,11 @@ fillLoop
 	sta ID_LO
 	lda #0
 	sta ID_HI
+	#argat ARG_KEY			; the key is the only argument
 	lda #KEY
-	sta ARG+ARG_KEY
+	#stad ARG_KEY
 	lda #OP_DESTROY_NODE
-	jsr cmd1
+	#kcmd1
 	sta destroyErr
 
 	; --- reclaim: create into the freed slot using the id that failed --
@@ -196,10 +192,10 @@ fillLoop
 	lda curId+1
 	sta ID_HI
 	lda #0
-	sta ARG+0
-	sta ARG+1
+	#stad 0
+	#stad 1
 	lda #OP_CREATE_OBJECT
-	jsr cmd1
+	#kcmd1
 	sta reclaimErr
 
 	; --- one more: the table is full again -----------------------------
@@ -212,10 +208,10 @@ fillLoop
 	lda curId+1
 	sta ID_HI
 	lda #0
-	sta ARG+0
-	sta ARG+1
+	#stad 0
+	#stad 1
 	lda #OP_CREATE_OBJECT
-	jsr cmd1
+	#kcmd1
 	sta refullErr
 
 	; --- BAD_ID: destroy an id nothing here ever created ----------------
@@ -223,10 +219,11 @@ fillLoop
 	sta ID_LO
 	lda #BAD_ID_HI
 	sta ID_HI
+	#argat ARG_KEY			; the key is the only argument
 	lda #KEY
-	sta ARG+ARG_KEY
+	#stad ARG_KEY
 	lda #OP_DESTROY_NODE
-	jsr cmd1
+	#kcmd1
 	sta badIdErr
 
 	; --- BAD_ARGS: SET_VISIBLE with neither 0 nor 1. id 2 is live -- it
@@ -236,9 +233,9 @@ fillLoop
 	lda #0
 	sta ID_HI
 	lda #2
-	sta ARG+0
+	#stad 0
 	lda #OP_SET_VISIBLE
-	jsr cmd1
+	#kcmd1
 	sta badArgs1Err
 
 	; --- BAD_ARGS: SET_SCALE with a scale of zero -----------------------
@@ -247,25 +244,25 @@ fillLoop
 	lda #0
 	sta ID_HI
 	lda #0
-	sta ARG+0
-	sta ARG+1
+	#stad 0
+	#stad 1
 	lda #OP_SET_SCALE
-	jsr cmd1
+	#kcmd1
 	sta badArgs2Err
 
 	jsr showAll
 	jsr verdict
 
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	rts
 
 ; ----------------------------------------------------------------------
 
 cmd1
 	ldx #1
-	stx CMD_HI
-	sta CMD_LO
+	stx CLASS
+	#fireop
 	lda ERRCODE
 	rts
 

@@ -42,7 +42,7 @@
 ;      plus a 24-bit address, with no length, because the dimensions and
 ;      the element size already imply it. Nothing comes back through the
 ;      register window -- the results are in C64 RAM before the write to
-;      CMD_LO returns.
+;      FIRE returns.
 ;
 ;      Run it: LOAD"GPU64-MATRIX",8,1 then RUN. RUN/STOP finishes.
 ;

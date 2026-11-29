@@ -67,7 +67,7 @@ start
 	jsr pbReset
 pb1
 	lda #OP_NOP
-	jsr cmd0
+	#kcmd0
 	jsr pbTally
 	jsr pbNext
 	bne pb1
@@ -81,7 +81,7 @@ pb1
 pb2
 	#argb 0, 0
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	jsr pbTally
 	jsr pbNext
 	lda pbIdx
@@ -97,10 +97,10 @@ pb2
 pb3
 	#argb 0, 0
 	lda #OP_CLEAR
-	jsr cmd0			; result deliberately ignored
+	#kcmd0			; result deliberately ignored
 
 	lda #OP_NOP
-	jsr cmd0
+	#kcmd0
 	jsr pbTally
 	jsr pbNext
 	lda pbIdx

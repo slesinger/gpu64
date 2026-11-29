@@ -188,12 +188,7 @@
 ;      (at your option) any later version.
 ;
 
-CMD_HI   = $df50
-CMD_LO   = $df51
-STATUS   = $df52
-ERRCODE  = $df53
-ARG      = $df56
-RESULT   = $df66
+	.include "gpu64_port.inc"	; the register port, $DFD8-$DFDE
 
 ST_BUSY  = $01
 
@@ -310,19 +305,19 @@ start
 	jsr installTraps
 	jsr showLabels
 
-	; CMD_HI is sticky, and every command in this program is class 0.
+	; CLASS is sticky, and every command in this program is class 0.
 	lda #0
-	sta CMD_HI
+	sta CLASS
 
 	; --- CAL ------------------------------------------------------------
 	; Two GET_HEALTH round trips back to back with nothing in between.
 	; The difference between them is exactly what one round trip costs in
-	; register accesses -- its own six ARG writes, its CMD_LO, and the
+	; register accesses -- its own six ARG writes, its FIRE, and the
 	; ERRCODE read that follows -- and that is the constant every rung
 	; below has to subtract before its SAW means anything.
 	;
 	; Measured rather than counted from the source on purpose. The
-	; firmware counts the triggering CMD_LO write only AFTER the command
+	; firmware counts the triggering FIRE write only AFTER the command
 	; has run and the bus is back (see gpu64_busStatsWrite() under
 	; gpu64_holdGapRelease() in rad_reu.cpp), so the write that dispatches
 	; a snapshot lands in the NEXT snapshot's block. Measuring is immune
@@ -366,7 +361,7 @@ allDone
 	jsr removeTraps
 
 	lda #0
-	sta CMD_HI
+	sta CLASS
 
 	; Park the cursor below the report so BASIC's READY. does not scroll
 	; the thing the operator came to read off the top of the screen.
@@ -426,7 +421,7 @@ runDisp
 	jsr beginRung
 dsLoop
 	lda #OP_NOP
-	sta CMD_LO
+	#fireop
 	lda ERRCODE
 	cmp #$ff
 	bne dsOk
@@ -466,9 +461,9 @@ fpStOk
 	; dispatch is exactly the event under investigation and must not
 	; escape just because it came from a helper.
 	lda #1				; 1 = defer to the vblank boundary
-	sta ARG+0
+	#stad 0
 	lda #OP_PAGE_FLIP
-	sta CMD_LO
+	#fireop
 	lda ERRCODE
 	jsr bumpR
 	cmp #$ff
@@ -505,7 +500,8 @@ wrLoop
 	ldx #N_BURST
 	lda #$5a			; an arbitrary value; nothing reads it back
 wrRep
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	dex
 	bne wrRep
 	jsr bumpW8
@@ -886,19 +882,20 @@ vClean
 
 doHealth
 	lda #0
-	sta ARG+0			; GPU64_SPACE_C64
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0			; GPU64_SPACE_C64
 	lda #<healthBuf
-	sta ARG+1
+	#stad 1
 	lda #>healthBuf
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	lda #64
-	sta ARG+4
+	#stad 4
 	lda #0
-	sta ARG+5
+	#stad 5
 	lda #OP_GET_HEALTH
-	sta CMD_LO
+	#fireop
 	lda ERRCODE
 	sta healthErr
 	rts

@@ -81,36 +81,64 @@ entry holds, and becomes invisible if you set it to match your background.
 
 ## Register map
 
-gpu64's registers are **$DF50–$DF68** in IO2. REU keeps $DF00–$DF0A;
-$DF0B–$DF4F is left alone for other hardware (the firmware neither answers
-reads nor acts on writes there); IO1 ($DE00–$DEFF) is untouched.
+gpu64 is seven registers at **$DFD8–$DFDE** in IO2. REU keeps $DF00–$DF0A;
+everything else in IO2 is left alone for other hardware (the firmware neither
+answers reads nor acts on writes there); IO1 ($DE00–$DEFF) is untouched.
 
 **On a C64 Ultimate / Ultimate 64 / 1541 Ultimate** gpu64 coexists with the
-Ultimate's Command Interface (`$DF1B`–`$DF1F`, fine to leave enabled), but two
-other Ultimate features must be **off**: its own REU emulation (gpu64 provides
-the REU at `$DF00`–`$DF0A`) and *Map Ultimate Audio `$DF20`-`$DFFF`*, which
-covers gpu64's registers.
+Ultimate's Command Interface (`$DF1C`–`$DF1F`). *Ultimate Audio* must be
+**off**: mapped at `$DF20`–`$DFFF`, it ignores writes to $DFD8–$DFDE but
+answers reads there, so every STATUS/ERRCODE/RESULT read returns its value
+instead of gpu64's. On a C64 Ultimate gpu64 leaves `$DF00`–`$DF0A` to the
+C64U's own REU, which should be enabled.
 
-| Address | Name | Dir | Purpose |
-|---|---|---|---|
-| $DF50 | `CMD_HI` | W | Class selector. **Sticky** — persists until changed, 0 at reset. Writing it alone triggers nothing. |
-| $DF51 | `CMD_LO` | W | Opcode within the current class. **Writing it fires the command**, using whatever `ID`/`ARG` are staged. |
-| $DF52 | `STATUS` | R | bit0 busy, bit1 error, bit2 vblank-pending, bit3 vblank-IRQ-armed |
-| $DF53 | `ERRCODE` | R | Result of the last dispatch (see [Error codes](#error-codes)) |
-| $DF54–$DF55 | `ID` | W | Resource ID, 16-bit — unused in class 0; class 2 names a texture with it |
-| $DF56–$DF65 | `ARG0`–`ARG15` | W | 16-byte argument block, layout defined per opcode |
-| $DF66 | `RESULT` | R | Low byte of the last command's result; meaning is per opcode (class 1) |
-| $DF67 | `SEQ` | W | Sequence number, $01–$FE, written before `CMD_LO` |
-| $DF68 | `SEQACK` | R | The `SEQ` of the most recently dispatched command |
-| $DF69–$DFFF | — | — | Reserved |
+Every address has one meaning written and one read:
+
+| Address | Write | Read |
+|---|---|---|
+| $DFD8 | `CLASS` — class selector. **Sticky**, 0 at reset. Writing it alone triggers nothing. | `STATUS` — bit0 busy, bit1 error, bit2 vblank-pending, bit3 vblank-IRQ-armed |
+| $DFD9 | `DATA` — the next argument byte (see below) | `RESULT` — low byte of the last command's result; meaning is per opcode |
+| $DFDA | `SEQ` — sequence number, $01–$FE, written before `FIRE` | `SEQACK` — the `SEQ` of the most recently dispatched command |
+| $DFDB | `FIRE` — opcode within the current class. **Writing it dispatches.** | `ERRCODE` — result of the last dispatch (see [Error codes](#error-codes)) |
+| $DFDC | `PTR` — move the argument pointer to slot `n` (0–31) | `COUNT` — where the pointer is now |
+| $DFDD | `ID_LO` — resource ID low byte. **Sticky.** | `ID_LO` |
+| $DFDE | `ID_HI` — resource ID high byte. **Sticky.** | `ID_HI` |
+
+### The argument stream
+
+The opcode tables below still name argument bytes `ARG0`, `ARG1`, … — that
+is a byte's **position** in the command, not an address. You send them
+through the one `DATA` register, in order:
+
+- Each `DATA` write stores its byte at the pointer and moves the pointer on
+  by one. The first `DATA` write after a `FIRE` is `ARG0`.
+- `FIRE` resets the pointer to 0, and after the command every argument byte
+  is cleared to 0. Nothing staged for one command can reach the next.
+- To skip bytes — an opcode that reads `ARG9` but nothing in `ARG4-8`, or a
+  key that lives in `ARG15` — write `PTR` with the slot number and carry on
+  with `DATA` from there. Slots you skip read as 0.
+- **Every byte an opcode reads must be sent, every time.** The "Bytes"
+  column of each table, and the slots it names, are exactly the bytes that
+  must have arrived through `DATA` since the last `FIRE`. A command missing
+  any of them is refused with `ARG_COUNT` ($0D), executes nothing, and
+  `RESULT` holds the pointer it saw — how many bytes arrived.
+
+That last rule is the point of the stream. The bus between the C64 and gpu64
+occasionally loses a write; with the stream a lost argument byte leaves the
+pointer one short, and the command is refused instead of executing on the
+wrong numbers. Treat `ARG_COUNT` like any other error worth a retry: stage
+the arguments again (they are gone once `FIRE` was written), then fire.
+
+A command costs exactly what it did with one register per argument: one
+`DATA` write per byte, one `FIRE`. `PTR` is only needed for gaps.
 
 ### What a command costs the C64
 
-**The write to `CMD_LO` halts the C64 until the command finishes.** gpu64
+**The write to `FIRE` halts the C64 until the command finishes.** gpu64
 holds the bus for the whole dispatch, exactly the way an REU transfer does,
 and the CPU resumes at the next instruction with nothing missed. You do not
-need to poll, wait, or space your writes out — staging `ARG` bytes and
-firing `CMD_LO` back to back always works.
+need to poll, wait, or space your writes out — writing `DATA` bytes and
+then `FIRE` back to back always works.
 
 The halt is bounded by the command's own work: a `SET_PIXEL` is trivial, a
 `CLEAR` writes 64000 bytes, a blit also moves its payload across the bus.
@@ -122,18 +150,31 @@ would treat an REU transfer: it steals the cycles it needs.
 
 ### Issuing a command
 
-1. Write `CMD_HI` **only when changing class**. Staying in class 0 (the
+1. Write `CLASS` **only when changing class**. Staying in class 0 (the
    normal case) means never writing it after the first time.
-2. Stage `ARG` bytes in any order, any number of writes.
-3. Write `CMD_LO` — this dispatches.
-4. Optionally read `ERRCODE`.
+2. Write `ID_LO`/`ID_HI` if the opcode names a resource. They are sticky and
+   readable, so a run of commands on one resource writes them once.
+3. Write the argument bytes to `DATA`, `ARG0` first. Use `PTR` for a gap.
+4. Optionally write `SEQ`.
+5. Write the opcode to `FIRE` — this dispatches.
+6. Optionally read `ERRCODE`.
 
-`ARG` registers are write-only and are **not** cleared between commands.
-Every opcode reads exactly the byte count listed in its table row and never
-looks past it, so leftovers from a previous command cannot leak in — but
-that also means you must stage every byte an opcode reads, every time.
+```
+        lda #0          ; RECT_FILL 10,20 40x30 colour 5
+        sta DATA        ; ARG0-1 x
+        lda #10
+        ...
+        lda #5
+        sta DATA        ; ARG8 colour
+        lda #$23
+        sta FIRE
+```
 
-Class 0 commands complete before the `CMD_LO` write returns, except a
+The SDK's `sdk/gpu64.inc` has macros (`#argb`, `#argw`, `#argblob`, `#cmd`)
+that also check at **assembly time** that a command's bytes are written in
+order, and stop the build with an error if they are not.
+
+Class 0 commands complete before the `FIRE` write returns, except a
 vblank-deferred `PAGE_FLIP`. Poll `STATUS` bit0 (busy) if you used one.
 
 Two commands are slower than their work suggests, because they wait for the
@@ -158,7 +199,7 @@ Multi-byte fields are little-endian (low byte first), as a 6502 expects.
 The same descriptor is also used as a **destination**: commands that produce
 data (`GET_INFO`, `READ_RECT`, every math op) don't return it through a
 register window — they write it back into the memory you point them at, and
-the write lands before the `CMD_LO` write returns. So a matrix multiply is
+the write lands before the `FIRE` write returns. So a matrix multiply is
 "here are the two operands, here is where the result goes", and you read the
 result straight out of your own RAM.
 
@@ -180,8 +221,9 @@ that computed count exactly as if you had written it out.
 
 ## Class 0 opcodes — 2D, system, math
 
-Set `CMD_HI = 0` (the reset default). `ARG` offsets below are relative to
-`ARG0` ($DF56). "Bytes" is exactly how many `ARG` bytes the opcode reads.
+Set `CLASS = 0` (the reset default). `ARGn` below is the byte's position in
+the [argument stream](#the-argument-stream). "Bytes" is exactly how many
+argument bytes the opcode reads.
 
 ### System — $00–$0F
 
@@ -198,7 +240,7 @@ Set `CMD_HI = 0` (the reset default). `ARG` offsets below are relative to
 | $08 | `SET_BORDER` | 1 | `ARG0`: palette index | Paints the border around the drawing surface. Black at reset. See [Border](#border). |
 | $09 | `VBLANK_SYNC` | 0 | — | Re-syncs the frame clock against a real vertical sync. Costs up to one frame of halt; occasional housekeeping for a long-running program, not a per-frame call. See [vblank](#vblank). |
 | $0A | `GET_HEALTH` | 6 | `ARG0-5` destination descriptor | Writes the 12-byte health block (see below) to your memory: the Pi's own power and temperature state. `len` must be ≥ 12; ask for 132 and the block carries a magic plus XOR and sum check bytes over everything before them, so you can tell a block that arrived whole from one that arrived in part (see class0-2d-reference.md). Costs a mailbox round trip to the VideoCore — about a millisecond of halt — so poll it once a second at most, never per frame. |
-| $0C | `SET_DMA_WINDOW` | 4 | `ARG0-1` base, `ARG2-3` length (0 = unrestricted) | Fences every writeback opcode into one region of C64 memory, so a dropped destination-address byte cannot make gpu64 DMA over your program. `RESULT` echoes `ARG0^ARG1^ARG2^ARG3^$A5` so you can confirm the window landed — the only confirmation available, since `ARG` is not readable. See the readback fence in [class0-2d-reference.md](class0-2d-reference.md#the-readback-fence-set_dma_window-0c). |
+| $0C | `SET_DMA_WINDOW` | 4 | `ARG0-1` base, `ARG2-3` length (0 = unrestricted) | Fences every writeback opcode into one region of C64 memory, so a dropped destination-address byte cannot make gpu64 DMA over your program. `RESULT` echoes `ARG0^ARG1^ARG2^ARG3^$A5` so you can confirm the window landed — the only confirmation available, since argument bytes are not readable. See the readback fence in [class0-2d-reference.md](class0-2d-reference.md#the-readback-fence-set_dma_window-0c). |
 
 ### Whole surface — $10–$1F
 
@@ -314,7 +356,7 @@ operands are addressed with the 4-byte [compact descriptor](#compact-descriptor)
 result larger than 65535 bytes, is `OUT_OF_RANGE`.
 
 Results are written back to the memory the destination descriptor points at,
-before the `CMD_LO` write returns. Source and destination may be in
+before the `FIRE` write returns. Source and destination may be in
 different spaces (compute from REU, write back to C64 RAM). Overlapping
 source and destination is undefined.
 
@@ -354,7 +396,7 @@ planned). But it gets no new capability: the "Level-scale visibility"
 wishlist below is superseded by class 1's gap-filling plan, not by
 anything in this class.
 
-Set `CMD_HI = 2`. This is the column/span/sprite layer a first-person
+Set `CLASS = 2`. This is the column/span/sprite layer a first-person
 renderer needs: instead of one command per shape, you fill an array of
 **16-byte records** in your own RAM and hand gpu64 the whole array in a
 single dispatch. A frame of several hundred primitives costs one command
@@ -373,7 +415,7 @@ class 0 and class 2 can draw into the same page in the same frame.
 |---|---|---|---|---|
 | $00 | `RASTER_RESET` | 0 | — | Frees every texture, view back to the whole surface, colormap back to identity, counters cleared. Also happens on a session reset, so a new program never inherits another one's texture ids. |
 | $01 | `SET_VIEW` | 8 | `ARG0-1` x, `ARG2-3` y, `ARG4-5` w, `ARG6-7` h | The clip rectangle every class 2 primitive obeys. `w` or `h` of 0, or a rectangle running off the surface, is `BAD_ARGS`. |
-| $02 | `SET_COLORMAP` | 7 | `ARG0-5` blob descriptor, `ARG6` levels | Loads a `levels × 256` lighting table: a pixel of palette index `c` at light level `L` is drawn as `map[L * 256 + c]`. `levels = 0` removes it and returns to drawing raw indices. Max 64 levels; `len` must equal `levels * 256`. |
+| $02 | `SET_COLORMAP` | 7 | `ARG0-5` blob descriptor, `ARG6` levels | Loads a `levels × 256` lighting table: a pixel of palette index `c` at light level `L` is drawn as `map[L * 256 + c]`. `levels = 0` removes it and returns to drawing raw indices; the descriptor is then ignored but must still be sent (all seven bytes, zeros will do). Max 64 levels; `len` must equal `levels * 256`. |
 | $03 | `RASTER_STATS` | 6 | `ARG0-5` destination descriptor | Writes the 16-byte stats block (below) — what became of the **last** batch. `len` must be ≥ 16. |
 | $04 | `FILL_VIEW` | 1 | `ARG0` palette index | Fills the view rectangle with one raw index. No colormap, no clipping beyond the view. **Also empties the class 2 depth buffer over the same rectangle** — a pixel just painted background has nothing in it, so this is the op a frame starts with. |
 | $05 | `SET_CAMERA` | 15 | `ARG0-1` x, `ARG2-3` y, `ARG4` angle, `ARG5` flags, `ARG6-7` eye height, `ARG8-9` ceiling height, `ARG10-11` projection, `ARG12` floor colour, `ARG13` ceiling colour, `ARG14` horizon | The camera `DRAW_WALLS` projects through. Position and heights are signed 8.8 world units; angle is binary, 256 to the circle, 0 looking along +x. Projection is the distance to the projection plane in pixels as 8.8 — 160.0 (`$A000`) across a 320-wide view is a 90° field of view. Horizon is a signed pixel offset from the view's centre row. Flags bit 0 (`CAM_PAINT`) has each wall column also fill its own ceiling above and floor below in the two colours. A projection of 0, an eye height at or below 0, or a ceiling at or below the eye is `BAD_ARGS`. For `DRAW_SECTORS` the eye height is an **absolute** world height rather than a height above the floor, the ceiling height is not read at all (send the level's tallest, so the validation passes), and the two flat colours are not read either — they come from the sector. |
@@ -411,7 +453,7 @@ once at upload rather than per pixel.
 | $24 | `DRAW_SECTORS` | 10 | `ARG0-5` blob descriptor, `ARG6-7` count, `ARG8` flags, `ARG9` key | Draws `count` **32-byte** sector-wall records — see below. `BAD_ARGS` if `SET_SECTORS` has not been sent. |
 | $25 | `DRAW_THINGS` | 10 | `ARG0-5` blob descriptor, `ARG6-7` count, `ARG8` flags, `ARG9` key | Draws `count` 16-byte thing records — billboards in world space, depth-tested against the buffer `DRAW_SECTORS` or `DRAW_POLYS` filled. `ARG8` bit 1 (`BATCH_CAM3D`) projects the batch through `SET_CAMERA3D` instead of `SET_CAMERA`; with that bit set it is `BAD_ARGS` if `SET_CAMERA3D` has not been sent. See below. |
 | $26 | `DRAW_POLYS` | 10 | `ARG0-5` blob descriptor, `ARG6-7` count, `ARG8` flags, `ARG9` key | Draws `count` 16-byte polygon records — arbitrary convex polygons in world space, through `SET_CAMERA3D`, depth-tested per pixel. See below. `BAD_ARGS` if `SET_CAMERA3D` or `UPLOAD_VERTS` has not been sent. |
-| $27 | `DRAW_WORLD` | 4 | `ARG0-1` first, `ARG2-3` count, `ARG9` key | Draws polygons `first .. first+count-1` of the resident world uploaded by `UPLOAD_POLYS`. Pixel for pixel this is `DRAW_POLYS` over the same records — same clipping, texturing, lighting and depth test — but **no blob is transferred**: a frame is ten register writes however big the level is. `BAD_ARGS` if the range runs past what has been uploaded, or if `SET_CAMERA3D` or `UPLOAD_VERTS` has not been sent. `count = 0` is a no-op, not an error, so a room with nothing visible costs a command and nothing else. |
+| $27 | `DRAW_WORLD` | 5 | `ARG0-1` first, `ARG2-3` count, `ARG9` key (write `PTR` = 9 after `ARG3`) | Draws polygons `first .. first+count-1` of the resident world uploaded by `UPLOAD_POLYS`. Pixel for pixel this is `DRAW_POLYS` over the same records — same clipping, texturing, lighting and depth test — but **no blob is transferred**: a frame is ten register writes however big the level is. `BAD_ARGS` if the range runs past what has been uploaded, or if `SET_CAMERA3D` or `UPLOAD_VERTS` has not been sent. `count = 0` is a no-op, not an error, so a room with nothing visible costs a command and nothing else. |
 | $22 | `DRAW_SPRITE` | 15 | `ARG0-1` x, `ARG2-3` y, `ARG4-5` w, `ARG6-7` h, `ARG8` light, `ARG9` key, `ARG10-11` clipY0, `ARG12-13` clipY1, `ARG14` flags; **`ID`** = texture id | Scales one texture into the screen rectangle `x,y,w,h`, clipped to the view **and** to the inclusive row range `clipY0..clipY1`. Flags: bit0 mask on `key`, bit1 flip horizontally. `w` or `h` of 0 draws nothing (and counts as one rejected primitive); an unknown id is `BAD_ID`. |
 
 `count = 0` is a no-op, not an error. Otherwise `len` must be exactly
@@ -995,7 +1037,7 @@ simply `ERRCODE != OK`.
 |---|---|---|
 | $00 | `OK` | Success. |
 | $01 | `BAD_OPCODE` | No such opcode in the current class. |
-| $02 | `BAD_CLASS` | `CMD_HI` selects a class this firmware doesn't implement. |
+| $02 | `BAD_CLASS` | `CLASS` selects a class this firmware doesn't implement. |
 | $03 | `OUT_OF_RANGE` | A blob descriptor's `addr + len` runs past the end of its space, or `space` isn't 0 or 1. |
 | $04 | `BAD_ARGS` | Arguments inconsistent for an otherwise valid opcode: `len` not matching `w * h` or `count * 3`, a page or flag byte outside its defined values, a palette range past 256, a matrix dimension of 0, a `READ_RECT` rectangle outside the page. |
 | $05 | `SINGULAR` | `MAT_INVERSE` on a matrix with no inverse. Nothing was written to the destination. |
@@ -1004,6 +1046,7 @@ simply `ERRCODE != OK`.
 | $08 | `OUT_OF_MEMORY` | A resource upload had nowhere to go — in class 2, the texture arena is full. Free something and retry. |
 | $0A | `BAD_ID` | A resource id that is 0, past the end of its table, or not currently live. |
 | $0C | `WORKER_TIMEOUT` | Core 0 gave up waiting on class 1's second core in a generous worst-case window — either a render op (`CLEAR_VIEWPORT`/`DRAW_MESH`/`DRAW_NODE`) queued against a full ring, or any other class 1 opcode waiting for a previously queued render to finish first. Designed to be unreachable in normal operation — see [class1-3d-mesh-reference.md](class1-3d-mesh-reference.md#deferred-result). |
+| $0D | `ARG_COUNT` | The command's argument stream was short: a byte the opcode reads did not arrive through `DATA` since the last `FIRE`. Nothing executed. `RESULT` holds the stream pointer the dispatch saw. Usually a write the bus lost — stage the arguments again and retry. See [the argument stream](#the-argument-stream). |
 
 A failed dispatch does nothing: no drawing, no data fetch, no state change.
 
@@ -1014,34 +1057,35 @@ Eight complete, commented programs are in [`examples/`](../../examples/) — one
 Clear the screen to blue (index 6), then draw a filled white box:
 
 ```asm
-CMD_LO  = $df51
-ARG0    = $df56
+DATA    = $dfd9
+FIRE    = $dfdb
+STATUS  = $dfd8
 
         lda #6
-        sta ARG0
+        sta DATA
         lda #$10        ; CLEAR
-        sta CMD_LO
+        sta FIRE
 
         lda #<100
-        sta ARG0
+        sta DATA
         lda #>100
-        sta ARG0+1      ; x = 100
+        sta DATA        ; x = 100
         lda #<50
-        sta ARG0+2
+        sta DATA
         lda #>50
-        sta ARG0+3      ; y = 50
+        sta DATA        ; y = 50
         lda #<80
-        sta ARG0+4
+        sta DATA
         lda #>80
-        sta ARG0+5      ; w = 80
+        sta DATA        ; w = 80
         lda #<40
-        sta ARG0+6
+        sta DATA
         lda #>40
-        sta ARG0+7      ; h = 40
+        sta DATA        ; h = 40
         lda #1
-        sta ARG0+8      ; colour = white
+        sta DATA        ; colour = white
         lda #$23        ; RECT_FILL
-        sta CMD_LO
+        sta FIRE
 ```
 
 Blit a 32x32 sprite from C64 RAM at $C000 into the back page, then flip on
@@ -1049,25 +1093,25 @@ vblank:
 
 ```asm
         lda #0
-        sta ARG0        ; space = C64 RAM
+        sta DATA        ; space = C64 RAM
         lda #$00
-        sta ARG0+1
+        sta DATA
         lda #$c0
-        sta ARG0+2
+        sta DATA
         lda #$00
-        sta ARG0+3      ; addr = $00c000
+        sta DATA        ; addr = $00c000
         lda #<1024
-        sta ARG0+4
+        sta DATA
         lda #>1024
-        sta ARG0+5      ; len = 32*32
+        sta DATA        ; len = 32*32
         ; dstX, dstY, w, h in ARG6..ARG13 ...
         lda #$40        ; BLIT
-        sta CMD_LO
+        sta FIRE
 
         lda #1
-        sta ARG0
+        sta DATA
         lda #$05        ; PAGE_FLIP at next vblank
-        sta CMD_LO
+        sta FIRE
 
 wait    lda STATUS      ; bit0 clears when the flip lands
         and #$01
@@ -1079,40 +1123,40 @@ point, leaving the transformed vector at $2080 — all in C64 RAM:
 
 ```asm
         lda #4
-        sta ARG0        ; m = 4
-        sta ARG0+1      ; k = 4
+        sta DATA        ; m = 4
+        sta DATA        ; k = 4
         lda #1
-        sta ARG0+2      ; n = 1
+        sta DATA        ; n = 1
 
         lda #0
-        sta ARG0+3      ; A: space = C64 RAM
+        sta DATA        ; A: space = C64 RAM
         lda #$00
-        sta ARG0+4
+        sta DATA
         lda #$20
-        sta ARG0+5
+        sta DATA
         lda #$00
-        sta ARG0+6      ; A: addr = $002000
+        sta DATA        ; A: addr = $002000
 
         lda #0
-        sta ARG0+7      ; B: space = C64 RAM
+        sta DATA        ; B: space = C64 RAM
         lda #$40
-        sta ARG0+8
+        sta DATA
         lda #$20
-        sta ARG0+9
+        sta DATA
         lda #$00
-        sta ARG0+10     ; B: addr = $002040
+        sta DATA        ; B: addr = $002040
 
         lda #0
-        sta ARG0+11     ; C: space = C64 RAM
+        sta DATA        ; C: space = C64 RAM
         lda #$80
-        sta ARG0+12
+        sta DATA
         lda #$20
-        sta ARG0+13
+        sta DATA
         lda #$00
-        sta ARG0+14     ; C: addr = $002080
+        sta DATA        ; C: addr = $002080
 
         lda #$80        ; MAT_MUL, 8.8 fixed point
-        sta CMD_LO      ; result is in $2080..$2087 when this returns
+        sta FIRE        ; result is in $2080..$2087 when this returns
 ```
 
 The float32 version is the same code with `#$90` in the last `lda` — and

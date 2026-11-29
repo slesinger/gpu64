@@ -89,6 +89,7 @@ LOAD_Y   = 64			; (200 - 48 - 24) / 2, as SCR_DrawLoading
 title
 	lda #$36			; BASIC out: the tunes live under it
 	sta $01
+	jsr qLoadPack			; quake.reu: the title draws out of it
 	lda #SKILL_NORMAL
 	sta skill
 	lda #0
@@ -319,6 +320,7 @@ tswNext
 	rts
 
 tiPalLoad
+	#argsync 0			; reached with the stream at ARG0
 	#argblob 0, SPACE_C64, tiPal, 120
 	#argb 6, LOGO_BASE
 	#argb 7, 40

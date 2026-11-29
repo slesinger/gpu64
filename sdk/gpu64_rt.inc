@@ -48,11 +48,11 @@ dmiCls
 	inx
 	bne dmiCls
 
-	; CMD_HI is sticky and survives RUN/STOP, so a previous program can
+	; CLASS is sticky and survives RUN/STOP, so a previous program can
 	; have left it pointing at another class. Class 0 is the reset value
 	; and everything in these demos lives there.
 	lda #0
-	sta CMD_HI
+	sta CLASS
 
 	; EVERYTHING gpu64 holds is sticky across a program launch. The Pi is
 	; not reset when the C64 loads a new .prg -- only a C64 /RESET
@@ -161,11 +161,11 @@ dmiGot
 	; as it was before this routine existed, rather than silently confined
 	; to dmInfo for the rest of its life.
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	#argw 0, 0
 	#argw 2, 0
 	lda #OP_SET_DMA_WINDOW
-	sta CMD_LO
+	#fireop
 
 	lda #0
 	sta dmVbOk
@@ -193,11 +193,11 @@ dmSetWin
 	sta dmWinTry
 dmwAgain
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	#argw 0, dmInfo
 	#argw 2, 16
 	lda #OP_SET_DMA_WINDOW
-	sta CMD_LO
+	#fireop
 	lda RESULT
 	cmp #DMINFO_CK
 	beq dmwOk
@@ -235,7 +235,7 @@ dmvDelay
 ; an immediate flip, which can. Either way the wait on STATUS bit0 is a
 ; register spin, not a halt: the C64 is free to do something else instead.
 ;
-; The opcode is written with #cmd0, not #cmd: CMD_HI is sticky, and a
+; The opcode is written with #cmd0, not #cmd: CLASS is sticky, and a
 ; caller that was last in class 2 would otherwise fire $05 as a class 2
 ; opcode -- which is SET_CAMERA, and which flips nothing at all.
 dmFlip
@@ -457,7 +457,7 @@ dmHold
 	bne dmHold
 	jsr $e544			; KERNAL clear screen
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	rts
 
 ; A cheap 8-bit LFSR. Demos that want scattered values use it so that two

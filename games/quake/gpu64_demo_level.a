@@ -59,10 +59,11 @@
 ;
 ;      BEFORE RUNNING IT
 ;
-;      Select quake.reu (tools/pack_levels.py) as the REU image in the RAD
-;      menu. The Pi checks the pack when the image loads -- the log says so,
-;      with the counts -- and LOAD_LEVEL answers BAD_ARGS ($04) if the
-;      image is not a level pack.
+;      Put quake.reu (tools/pack_levels.py) next to this program (or, on
+;      a C64 Ultimate, next to its .d64). It is loaded with gpuLoadPack
+;      (sdk/gpu64_pack.inc) first -- the Pi
+;      log reports the pack's counts -- and LOAD_LEVEL answers BAD_ARGS
+;      ($04) if the file is not a level pack.
 ;
 ;      READING THE SCREEN
 ;
@@ -328,7 +329,7 @@ HB_EVERY = 64
 ; view a program wants exists before the level does.
 ; ======================================================================
 	lda #1
-	sta CMD_HI
+	sta CLASS
 
 	; A clean slate FIRST. Not strictly needed after dmInit's FULL_RESET,
 	; but gpu64 state is sticky across program launches (loading a .prg
@@ -338,10 +339,12 @@ HB_EVERY = 64
 	; And it has to come first, not last: SCENE_RESET calls the firmware's
 	; gpu64_3dStateDefaults(), so a viewport staged before it is thrown
 	; away. Reset, then describe the view.
+	#argat 15
 	lda #KEY_DESTRUCTIVE
-	sta ARG+15
+	#stad 15
 	lda #OP_SCENE_RESET
 	jsr cmd1
+	#argsync 0
 	sta resErr
 
 	; Viewport before perspective, in that order: the focal length is
@@ -353,6 +356,7 @@ HB_EVERY = 64
 	#argw 6, VP_H
 	lda #OP_SET_VIEWPORT
 	jsr cmd1
+	#argsync 0
 	sta vpErr
 
 	#argw 0, FOV
@@ -360,12 +364,43 @@ HB_EVERY = 64
 	#argw 4, FARZ
 	lda #OP_SET_PERSPECTIVE
 	jsr cmd1
+	#argsync 0
 	sta perErr
 
 	lda #0
-	sta ARG+0			; black, so unlit geometry is obvious
+	#stad 0			; black, so unlit geometry is obvious
 	lda #OP_SET_BACKGROUND
 	jsr cmd1
+	#argsync 0
+
+; ======================================================================
+; The pack: quake.reu, next to the program, into gpu64's REU space;
+; LOAD_LEVEL then finds E1M1 in it.
+; ======================================================================
+	lda #2
+	jsr dmRow
+	jsr dmText
+	.text "PACK    QUAKE.REU"
+	.byte 0
+	jsr gpuLoadPack
+	.text "QUAKE.REU"
+	.byte 0
+	bcc packOk
+	sta loadErr
+	lda #2
+	jsr dmRow
+	jsr dmText
+	.text "PACK    FAILED ERR "
+	.byte 0
+	lda loadErr
+	jsr dmHexA
+	lda #3
+	jsr dmRow
+	jsr dmText
+	.text "PUT QUAKE.REU NEXT TO THE PROGRAM"
+	.byte 0
+	jmp finish
+packOk
 
 ; ======================================================================
 ; The level. Two commands and a progress loop.
@@ -379,10 +414,12 @@ HB_EVERY = 64
 	#argw 0, MESH_BASE
 	#argw 2, NODE_BASE
 	#argw 4, CAM_ID
+	#argat 15
 	lda #KEY_DESTRUCTIVE
-	sta ARG+15
+	#stad 15
 	lda #OP_LOAD_LEVEL
 	jsr cmd1
+	#argsync 0
 	sta loadErr
 	beq loadArmed
 
@@ -400,6 +437,7 @@ loadArmed
 stepLoop
 	lda #OP_LEVEL_STEP
 	jsr cmd1
+	#argsync 0
 	sta stepErr
 	bne stepFailed
 
@@ -448,6 +486,7 @@ stepDone
 	#id16 CAM_ID
 	lda #OP_SET_ACTIVE_CAMERA
 	jsr cmd1
+	#argsync 0
 	sta camErr
 
 	jsr seedCamera
@@ -458,9 +497,10 @@ stepDone
 	; LOOP_START reads as mode $E8 and answers UNSUPPORTED to. Free-running
 	; (mode 1) is Stage 18 and is what that refusal is guarding.
 	lda #0
-	sta ARG+0
+	#stad 0
 	lda #OP_LOOP_START
 	jsr cmd1
+	#argsync 0
 	sta loopErr
 
 	lda #3
@@ -636,11 +676,12 @@ frDone
 ; ======================================================================
 finish
 	lda #1
-	sta CMD_HI
+	sta CLASS
 	ldx #8
 fnStop
+	#argat 15
 	lda #KEY_DESTRUCTIVE
-	sta ARG+15
+	#stad 15
 	lda #OP_LOOP_STOP
 	jsr cmdSeq1
 	lda seqMiss
@@ -651,7 +692,7 @@ fnStopped
 	stx stopTry
 
 	lda #0
-	sta CMD_HI
+	sta CLASS
 
 	jsr showFrame
 
@@ -723,6 +764,7 @@ seedCamera
 	ldx #3
 scFence
 	stx fenceTry
+	#argsync 0			; reached with the stream at ARG0
 	#argw 0, healthBuf
 	#argw 2, DMA_LEN
 	lda #OP_SET_DMA_WINDOW
@@ -753,9 +795,11 @@ scGet
 	bpl -
 
 	#id16 CAM_ID
+	#argsync 0			; reached with the stream at ARG0
 	#argblob 0, SPACE_C64, camBuf, CAM_BUF_LEN
 	lda #OP_GET_TRANSFORM
 	jsr cmd1
+	#argsync 0
 	sta getErr
 	bne scRetry
 
@@ -953,6 +997,7 @@ cmSend
 	#argblob 0, SPACE_C64, clipBlk, CLIP_LEN
 	lda #OP_CLIP_MOVE
 	jsr cmd1
+	#argsync 0
 	sta clipErr
 
 	; ERRCODE is a diagnostic here and never a verdict. It is one register
@@ -1286,13 +1331,16 @@ caSub
 sendCamera
 	#id16 CAM_ID
 
-	ldx #11
+	ldx #0
 -	lda cam,x
-	sta ARG,x
-	dex
-	bpl -
+	sta DATA
+	inx
+	cpx #12
+	bne -
+	#argsync 12
 	lda #OP_SET_POSITION
 	jsr cmd1
+	#argsync 0
 	sta posErr
 
 	#argwv 0, camYaw
@@ -1300,6 +1348,7 @@ sendCamera
 	#argw 4, 0
 	lda #OP_SET_ORIENTATION
 	jsr cmd1
+	#argsync 0
 	ora posErr
 	sta posErr
 	rts
@@ -1583,20 +1632,20 @@ clkFrame
 ; confusing error somewhere else entirely.)
 cmdClass0
 	ldx #0
-	stx CMD_HI
+	stx CLASS
 	jmp cEntry
 cmd1
 	ldx #1
-	stx CMD_HI
+	stx CLASS
 cEntry
-	sta CMD_LO
+	#fireop
 	lda ERRCODE
-	cmp #$0d			; the valid codes run $00-$0C
+	cmp #$0e			; the valid codes run $00-$0D
 	bcc c1Done
 	ldx #7
 c1ReRead
 	lda ERRCODE
-	cmp #$0d
+	cmp #$0e
 	bcc c1Done
 	dex
 	bne c1ReRead
@@ -1606,7 +1655,7 @@ c1ReRead
 +	lda #0				; report OK: the reply was lost, not the command
 c1Done
 	; Flags from the RETURN VALUE, not from the range test. Without this the
-	; Z flag a caller branches on is whatever `cmp #$0d` left behind -- which
+	; Z flag a caller branches on is whatever `cmp #$0e` left behind -- which
 	; for a perfectly good ERRCODE of 0 is Z CLEAR, so every `beq` on a
 	; successful command falls through into its own error path. Caught on a
 	; PC before the bench, which is what tools/prgsim is for.
@@ -1614,7 +1663,7 @@ c1Done
 	rts
 
 ; The same with a sequence number, which is the only detector there is for
-; a CMD_LO or SEQ write the polling loop did not sample. Leaves the answer
+; a FIRE or SEQ write the polling loop did not sample. Leaves the answer
 ; in seqErr and the verdict in seqMiss (0 = the command was seen).
 cmdSeq1
 	sta seqOp
@@ -1639,6 +1688,7 @@ csSeqOk
 	sta SEQ
 	lda seqOp
 	jsr cmd1
+	#argsync 0
 	sta seqErr
 
 	lda SEQACK
@@ -2021,7 +2071,7 @@ showLoadErr
 	lda #3
 	jsr dmRow
 	jsr dmText
-	.text "04 USUALLY MEANS NO RAD/LEVEL.G64LEV"
+	.text "04 USUALLY MEANS NO LEVELS IN QUAKE.REU"
 	.byte 0
 	rts
 
@@ -2175,3 +2225,4 @@ sinHi
 	.next
 
 	.include "gpu64_rt.inc"
+	.include "gpu64_pack.inc"

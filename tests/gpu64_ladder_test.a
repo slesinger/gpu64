@@ -104,11 +104,7 @@
 ;      (at your option) any later version.
 ;
 
-CMD_HI   = $df50
-CMD_LO   = $df51
-STATUS   = $df52
-ERRCODE  = $df53
-ARG      = $df56		; ARG0..ARG15 = $df56..$df65
+	.include "gpu64_port.inc"	; the register port, $DFD8-$DFDE
 
 OP_GET_INFO    = $06
 OP_LOG_ENABLE  = $07
@@ -157,7 +153,7 @@ start
 	sei
 
 	lda #0
-	sta CMD_HI			; class 0 (sticky; this is the only time we set it)
+	sta CLASS			; class 0 (sticky; this is the only time we set it)
 
 	; --- the REU test pattern ------------------------------------------
 	; SRCBUF gets a pattern that is not constant and not the low byte of
@@ -177,19 +173,19 @@ fillLoop
 	; Also the command that starts the ladder's clock, firmware-side, and
 	; one of only two gpu64 commands this program issues.
 	lda #0
-	sta ARG+0			; space = C64 RAM
+	#stad 0			; space = C64 RAM
 	lda #<INFOBUF
-	sta ARG+1
+	#stad 1
 	lda #>INFOBUF
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3			; addr = $00c000
+	#stad 3			; addr = $00c000
 	lda #16
-	sta ARG+4
+	#stad 4
 	lda #0
-	sta ARG+5			; len = 16
+	#stad 5			; len = 16
 	lda #OP_GET_INFO
-	sta CMD_LO
+	#fireop
 
 	ldx #0
 copyMagic
@@ -264,9 +260,10 @@ done
 	; rung auto-dumps); this reprints them at the bottom of the log, which
 	; is the copy worth reading.
 	lda #1
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	lda #OP_LOG_ENABLE
-	sta CMD_LO
+	#fireop
 
 	cli
 	rts

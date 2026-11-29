@@ -125,7 +125,7 @@ ringLoop
 	#argwv 4, rw
 	#argwv 6, rh
 	lda twice			; colour = i*2
-	sta ARG+8
+	#stad 8
 	#cmd OP_RECT
 
 	inc ring
@@ -167,21 +167,21 @@ cycle
 	jsr dmVbWait			; one step per display frame
 
 	lda #SPACE_C64
-	sta ARG+0
+	#stad 0
 	lda ramPtr
-	sta ARG+1
+	#stad 1
 	lda ramPtr+1
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3			; addr is 24-bit; C64 RAM uses 16
+	#stad 3			; addr is 24-bit; C64 RAM uses 16
 	lda #<(255*3)
-	sta ARG+4
+	#stad 4
 	lda #>(255*3)
-	sta ARG+5			; len = count * 3
+	#stad 5			; len = count * 3
 	lda #0
-	sta ARG+6			; first index
+	#stad 6			; first index
 	lda #255
-	sta ARG+7			; count
+	#stad 7			; count
 	#cmd OP_PAL_LOAD
 
 	; Advance one entry, and wrap after 256 of them -- at which point the

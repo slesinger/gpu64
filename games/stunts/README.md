@@ -133,11 +133,14 @@ under runsim (`$02aa` = `$aa`).
   2026-10-03, replacing the D64). `stunts.reu` is a G64P level pack holding
   only pictures, so `LEVEL_PICTURE` draws the title art, menus and font from
   it with nothing crossing the bus. The firmware is game-agnostic: the
-  selected REU image is the only place it reads levels and pictures from,
-  and it has no Stunt-specific code. The player selects `stunts.reu` in the
-  RAD menu *after* pressing T to REU, because T clears the image
-  selection, then runs the PRG. The title checks for its own picture and
-  says "SELECT STUNTS.REU IN THE RAD MENU" if the image is wrong. Plus a
+  loaded pack is the only place it reads levels and pictures from, and it
+  has no Stunt-specific code. `stunts.reu` sits next to the game under the
+  same name (`stunts.prg` on the RAD card, `stunts.d64` on a C64 Ultimate);
+  the PRG loads it with `gpuLoadPack` at start-up, which on a C64 Ultimate
+  first copies it onto gpu64's card from the C64U's REU (the player loads
+  it there once), and says "PUT STUNTS.REU NEXT TO THE
+  GAME" if it is missing (2026-11-28, replacing selection in the RAD menu,
+  which a C64 Ultimate does not have). Plus a
   player-facing README.
 - **HDMI only.** Every screen (start, menus, league, results) is drawn as
   graphics on HDMI, not in text mode. The user plays with no VIC screen

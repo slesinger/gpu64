@@ -121,7 +121,7 @@ start
 	#poison RB, 16, $aa
 	#argblob 0, SPACE_C64, RB, 16
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "GET INFO"
 
@@ -136,13 +136,13 @@ start
 
 	#argb 0, BG
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 
 	; RESET drops the vertex pool, the texinfo table and the 3D camera
 	; along with everything else, so nothing below can inherit the state
 	; of whatever program ran before this one.
 	lda #R2_RESET
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "RESET"
 
@@ -151,11 +151,11 @@ start
 	#argw 4, 320
 	#argw 6, 200
 	lda #R2_SET_VIEW
-	jsr cmd2
+	#kcmd2
 	#argblob 0, SPACE_C64, 0, 0
 	#argb 6, 0
 	lda #R2_SET_COLORMAP
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "POLY SETUP"
 
@@ -167,7 +167,7 @@ start
 
 	#r2batchp polyFar, 1
 	lda #R2_DRAW_POLYS
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "POLYS NO CAMERA"
 
@@ -177,7 +177,7 @@ start
 
 	#r2verts vertTab, NVERT
 	lda #R2_UPLOAD_VERTS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "UPLOAD VERTS"
 
@@ -187,13 +187,13 @@ start
 	#argblob 0, SPACE_C64, vertTab, NVERT*R2_VERT
 	#argw 6, NVERT-1
 	lda #R2_UPLOAD_VERTS
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "VERTS BAD LEN"
 
 	#r2texinfo texinfoTab, NTI
 	lda #R2_UPLOAD_TEXINFO
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "UPLOAD TEXINFO"
 
@@ -205,13 +205,13 @@ start
 
 	#r2cam3 0, 0, 0, 0, 0, 0
 	lda #R2_SET_CAMERA3D
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "CAM3 ZERO PROJ"
 
 	#r2cam3 0, 0, 0, 0, 0, $a000
 	lda #R2_SET_CAMERA3D
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "SET CAMERA3D"
 
@@ -229,16 +229,16 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batchp polyFar, 1
 	lda #R2_DRAW_POLYS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW POLYS"
 
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 1		; accepted
 	#expectw STATS+4, 0		; rejected
@@ -257,7 +257,7 @@ start
 
 	#stgRead RB, 78, 100, 4, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; x=78
 	#expectb RB+1, BG		; x=79
@@ -268,7 +268,7 @@ start
 
 	#stgRead RB, 238, 100, 4, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WFAR
 	#expectb RB+1, WFAR		; x=239, last column
@@ -279,7 +279,7 @@ start
 
 	#stgRead RB, 160, 58, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; y=58
 	#expectb RB+1, BG		; y=59
@@ -290,7 +290,7 @@ start
 
 	#stgRead RB, 160, 138, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WFAR
 	#expectb RB+1, WFAR		; y=139, last row
@@ -307,14 +307,14 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batchp polyBack, 1
 	lda #R2_DRAW_POLYS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 0		; accepted
 	#expectw STATS+4, 1		; rejected -- a back face is a mistake
@@ -324,13 +324,13 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batchp polyBoth, 1
 	lda #R2_DRAW_POLYS
-	jsr cmd2
+	#kcmd2
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 1		; TWOSIDED: accepted from either side
 	#expectw STATS+4, 0
@@ -346,14 +346,14 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batchp badPolys, NBAD
 	lda #R2_DRAW_POLYS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 0
 	#expectw STATS+4, NBAD
@@ -371,14 +371,14 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batchp polyNF, 2
 	lda #R2_DRAW_POLYS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WNEAR		; the near wall owns the centre
 	#useacc
@@ -386,7 +386,7 @@ start
 
 	#stgRead RB, 100, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WFAR		; outside its columns, the far one
 	#useacc
@@ -394,7 +394,7 @@ start
 
 	#stgRead RB, 160, 30, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WNEAR		; above the far wall entirely
 	#useacc
@@ -402,13 +402,13 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batchp polyFN, 2
 	lda #R2_DRAW_POLYS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WNEAR		; the other order, the same picture
 	#useacc
@@ -416,7 +416,7 @@ start
 
 	#stgRead RB, 100, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WFAR
 	#useacc
@@ -428,13 +428,13 @@ start
 	; is.
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batchp polyFar, 1
 	lda #R2_DRAW_POLYS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WFAR
 	#useacc
@@ -447,16 +447,16 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batchp polyTex, 1
 	lda #R2_DRAW_POLYS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW TEXTURED"
 
 	#stgRead RB, 90, 70, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, TEXBASE+2*4+3	; u=2 v=3
 	#useacc
@@ -464,7 +464,7 @@ start
 
 	#stgRead RB, 140, 70, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, TEXBASE+3*4+3	; u=3 v=3
 	#useacc
@@ -472,7 +472,7 @@ start
 
 	#stgRead RB, 180, 120, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, TEXBASE+0*4+0	; u=0 v=0, the wrap
 	#useacc
@@ -480,7 +480,7 @@ start
 
 	#stgRead RB, 220, 120, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, TEXBASE+1*4+0	; u=1 v=0
 	#useacc
@@ -494,19 +494,19 @@ start
 
 	#r2cam3 0, 0, 0, 0, 8, $a000
 	lda #R2_SET_CAMERA3D
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "PITCH CAMERA"
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batchp polyFar, 1
 	lda #R2_DRAW_POLYS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 92, 1, 2
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; y=92
 	#expectb RB+1, WFAR		; y=93, the wall has moved down
@@ -515,7 +515,7 @@ start
 
 	#stgRead RB, 160, 175, 1, 2
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, WFAR		; y=175
 	#expectb RB+1, BG		; y=176
@@ -524,7 +524,7 @@ start
 
 	#stgRead RB, 82, 93, 2, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; x=82 at the top row
 	#expectb RB+1, WFAR		; x=83
@@ -533,7 +533,7 @@ start
 
 	#stgRead RB, 74, 175, 2, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; x=74 at the bottom row
 	#expectb RB+1, WFAR		; x=75 -- wider than the top, a
@@ -571,13 +571,13 @@ start
 
 	#r2cam3 0, 0, 0, 0, 0, $a000
 	lda #R2_SET_CAMERA3D
-	jsr cmd2
+	#kcmd2
 
 	jsr buildColormap
 	#argblob 0, SPACE_C64, CMAP, NLEV*256
 	#argb 6, NLEV
 	lda #R2_SET_COLORMAP
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "LIGHT COLORMAP"
 
@@ -585,14 +585,14 @@ start
 	; every assertion after this is measured against.
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batchp polyLit, 1
 	lda #R2_DRAW_POLYS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#stgRead RB, 143, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, 9		; level 8 -> 8+1
 	#useacc
@@ -602,28 +602,28 @@ start
 	; ignored one.
 	#r2light NLEV, $0400, 0, 0, $0100, 8
 	lda #R2_SET_LIGHT
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "LIGHT BAD SLOT"
 
 	#r2light 0, $0400, 0, 0, $0100, 8
 	lda #R2_SET_LIGHT
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "SET LIGHT"
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batchp polyLit, 1
 	lda #R2_DRAW_POLYS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW POLYS LIT"
 
 	#stgRead RB, 143, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, 3		; sub 6 -> level 2
 	#useacc
@@ -631,7 +631,7 @@ start
 
 	#stgRead RB, 134, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, 5		; sub 4 -> level 4
 	#useacc
@@ -639,7 +639,7 @@ start
 
 	#stgRead RB, 90, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, 9		; outside the radius, untouched
 	#useacc
@@ -649,7 +649,7 @@ start
 	; light that had lost its z would read 1 here, not 3.
 	#stgRead RB, 160, 83, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, 3		; sub 6 -> level 2
 	#useacc
@@ -657,7 +657,7 @@ start
 
 	#stgRead RB, 160, 70, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, 6		; sub 3 -> level 5
 	#useacc
@@ -669,20 +669,20 @@ start
 	; that wrong is how a two-light scene ends up a level too bright.
 	#r2light 0, $0400, 0, 0, $0100, 4
 	lda #R2_SET_LIGHT
-	jsr cmd2
+	#kcmd2
 	#r2light 1, $0400, 0, 0, $0100, 4
 	lda #R2_SET_LIGHT
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batchp polyLit, 1
 	lda #R2_DRAW_POLYS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 143, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, 3		; 3 + 3 -> level 2
 	#useacc
@@ -692,19 +692,19 @@ start
 	; outside its radius. Nothing but the x term can produce this.
 	#r2light 0, $0600, 0, 0, $0100, 4
 	lda #R2_SET_LIGHT
-	jsr cmd2
+	#kcmd2
 	#r2light 1, $0600, 0, 0, $0100, 4
 	lda #R2_SET_LIGHT
-	jsr cmd2
+	#kcmd2
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batchp polyLit, 1
 	lda #R2_DRAW_POLYS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 143, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, 9		; out of reach along x
 	#useacc
@@ -715,21 +715,21 @@ start
 	; it read before any light existed.
 	#r2light 0, $0400, 0, 0, $0100, 0
 	lda #R2_SET_LIGHT
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#r2light 1, $0400, 0, 0, 0, 4
 	lda #R2_SET_LIGHT
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batchp polyLit, 1
 	lda #R2_DRAW_POLYS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 143, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, 9
 	#useacc

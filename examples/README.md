@@ -40,9 +40,10 @@ Class 1 programs (`cube`, the games) also leave every rendered frame in
 ```
 
 Never pass `--nostart`: it removes the load address and the program silently
-never runs. Copy the `.prg` to the SD card's `RAD_PRG/`, or load from `gpu64-examples.d64`: `LOAD"HELLO",8,1`
-and `RUN`. RAD must be in **REU** mode (press `T` in its menu until it says
-REU) or none of gpu64 runs.
+never runs. Copy the `.prg` to the SD card's `RAD_PRG/`. A release has
+every example in `gpu64/2-examples/`, as `.prg` on the SD card and as one
+`.d64` each for a C64 Ultimate (Mount it, then `LOAD"*",8,1` and `RUN`).
+gpu64 is running from power-on; there is no mode to select.
 
 ## Where next
 

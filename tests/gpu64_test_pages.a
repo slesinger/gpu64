@@ -90,7 +90,7 @@ start
 
 	#argblob 0, SPACE_C64, INFO, 16
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "GET INFO"
 
@@ -111,40 +111,40 @@ noClock
 ; ----------------------------------------------------------------------
 
 	lda #OP_RESET_STATE
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "RESET STATE"
 
 	#argb 0, 0
 	lda #OP_SET_DRAW_PAGE
-	jsr cmd0
+	#kcmd0
 	#argb 0, CA
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "CLEAR PAGE 0"
 
 	#argb 0, 1
 	lda #OP_SET_DRAW_PAGE
-	jsr cmd0
+	#kcmd0
 	#argb 0, CB
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "CLEAR PAGE 1"
 
 	#argb 0, 2
 	lda #OP_SET_DRAW_PAGE
-	jsr cmd0
+	#kcmd0
 	#argb 0, CC
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "CLEAR PAGE 2"
 
 	#argb 0, 1
 	lda #OP_SET_DRAW_PAGE
-	jsr cmd0
+	#kcmd0
 	jsr readOne
 	#clracc
 	#expectb RB+0, CB
@@ -153,7 +153,7 @@ noClock
 
 	#argb 0, 0
 	lda #OP_SET_DRAW_PAGE
-	jsr cmd0
+	#kcmd0
 	jsr readOne
 	#clracc
 	#expectb RB+0, CA
@@ -163,7 +163,7 @@ noClock
 	; ...and page 1 kept its own contents while page 0 was being read.
 	#argb 0, 1
 	lda #OP_SET_DRAW_PAGE
-	jsr cmd0
+	#kcmd0
 	jsr readOne
 	#clracc
 	#expectb RB+0, CB
@@ -182,7 +182,7 @@ noClock
 	; be showing it.
 	#argb 0, 0
 	lda #OP_PAGE_FLIP
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "FLIP NOW"
 
@@ -194,7 +194,7 @@ noClock
 
 	#argb 0, 0
 	lda #OP_PAGE_FLIP
-	jsr cmd0
+	#kcmd0
 	jsr readOne
 	#clracc
 	#expectb RB+0, CA			; 2 visible, 1 just was: page 0
@@ -203,7 +203,7 @@ noClock
 
 	#argb 0, 0
 	lda #OP_PAGE_FLIP
-	jsr cmd0
+	#kcmd0
 	jsr readOne
 	#clracc
 	#expectb RB+0, CB			; and round to the start again
@@ -213,7 +213,7 @@ noClock
 	; RESET_STATE puts the pages back to 0 without touching what is in
 	; them, so the draw page must now read page 0's colour.
 	lda #OP_RESET_STATE
-	jsr cmd0
+	#kcmd0
 	jsr readOne
 	#clracc
 	#expectb RB+0, CA
@@ -227,7 +227,7 @@ noClock
 
 	#argb 0, 1
 	lda #OP_VBLANK_ARM
-	jsr cmd0
+	#kcmd0
 	#wantVb
 	#check "ARM"
 
@@ -244,7 +244,7 @@ armDone
 
 	#argb 0, 0
 	lda #OP_VBLANK_ARM
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "DISARM"
 
@@ -254,7 +254,7 @@ armDone
 	#check "DISARMED BIT"
 
 	lda #OP_VBLANK_SYNC
-	jsr cmd0
+	#kcmd0
 	#wantVb
 	#check "VBLANK SYNC"
 
@@ -263,7 +263,7 @@ armDone
 ; ----------------------------------------------------------------------
 
 	lda #OP_VBLANK_ACK
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "VBLANK ACK"
 
@@ -291,7 +291,7 @@ pendDone
 haveClock
 
 	lda #OP_VBLANK_ACK
-	jsr cmd0
+	#kcmd0
 	lda STATUS
 	and #ST_VB_PEND
 	jsr kitWantClear
@@ -306,7 +306,7 @@ haveClock
 
 	#argb 0, 1
 	lda #OP_PAGE_FLIP
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "FLIP DEFERRED"
 
@@ -334,7 +334,7 @@ haveClock
 	; the queued flip still lands, which the wait below proves.
 	#argb 0, 1
 	lda #OP_PAGE_FLIP
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BUSY
 	#check "SECOND IS BUSY"
 
@@ -354,7 +354,7 @@ haveClock
 	; documented fallback for a display that never calibrated.
 	#argb 0, 0
 	lda #OP_PAGE_FLIP
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "FLIP NOW AGAIN"
 
@@ -365,7 +365,7 @@ skipAck
 	; must never set, which is what a program falls back from.
 	#argb 0, 1
 	lda #OP_PAGE_FLIP
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_UNSUPPORTED
 	#check "DEFER REFUSED"
 
@@ -376,13 +376,13 @@ skipAck
 
 	#argb 0, 0
 	lda #OP_PAGE_FLIP
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "FLIP NOW AGAIN"
 
 done
 	lda #OP_RESET_STATE
-	jsr cmd0
+	#kcmd0
 	jmp kitFinish
 
 ; ----------------------------------------------------------------------
@@ -395,7 +395,7 @@ readOne
 	#poison RB, 1
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	rts
 
 ; Poll for the vblank-pending bit. X = 0 if it arrived, F_RANGE if 65536

@@ -189,7 +189,7 @@ start
 	#cmd OP_PAL_LOAD
 
 	lda #2
-	sta CMD_HI
+	sta CLASS
 	#cmd R2_RESET
 
 	#argw 0, 0
@@ -231,17 +231,17 @@ start
 	ldx #0
 mtUpload
 	lda #SPACE_C64
-	sta ARG+0
+	#stad 0
 	lda #<monTex
-	sta ARG+1
+	#stad 1
 	txa
 	asl a
 	asl a
 	clc
 	adc #>monTex
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	#argw 4, TEXLEN
 	#argw 6, TEXW
 	#argw 8, TEXH
@@ -300,21 +300,21 @@ frame
 	; 1. Where he is and where he is looking. Twelve bytes, of which
 	;    five change.
 	lda posX
-	sta ARG+0
+	#stad 0
 	lda posX+1
-	sta ARG+1
+	#stad 1
 	lda posY			; and now he goes where he likes
-	sta ARG+2
+	#stad 2
 	lda posY+1
-	sta ARG+3
+	#stad 3
 	lda eyeZ
-	sta ARG+4
+	#stad 4
 	lda eyeZ+1
-	sta ARG+5
+	#stad 5
 	lda plYaw
-	sta ARG+6
+	#stad 6
 	lda plPitch
-	sta ARG+7
+	#stad 7
 	#argw 8, PROJ
 	#argb 10, 0
 	#cmd2 R2_SET_CAMERA3D
@@ -378,9 +378,9 @@ frame
 	sta sprY
 	#argw 0, 112
 	lda sprY
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	#argw 4, 96
 	#argw 6, 96
 	#argb 8, 1
@@ -430,7 +430,7 @@ frNext
 +	jmp frame
 frDone
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	; Say so on the C64 screen before holding. An exit nobody asked for
 	; now parks here in plain sight instead of dropping to READY., so a
 	; spurious STOP and a crash no longer look the same.
@@ -637,7 +637,7 @@ movePlayer
 ; ======================================================================
 sendLights
 	lda #1				; slot 1: the torch
-	sta ARG+0
+	#stad 0
 	#argw 1, TORCH_X
 	#argw 3, TORCH_Y
 	#argw 5, TORCH_Z
@@ -646,7 +646,7 @@ sendLights
 	and #7
 	tax
 	lda flickTab,x
-	sta ARG+9
+	#stad 9
 	#cmd2 R2_SET_LIGHT
 
 	lda flashCt			; slot 0: the muzzle flash
@@ -657,24 +657,24 @@ sendLights
 	sta flashArm			; no: this frame is the one that clears it
 slSend
 	lda #0
-	sta ARG+0
+	#stad 0
 	lda posX
-	sta ARG+1
+	#stad 1
 	lda posX+1
-	sta ARG+2
+	#stad 2
 	lda posY
-	sta ARG+3
+	#stad 3
 	lda posY+1
-	sta ARG+4
+	#stad 4
 	lda eyeZ
-	sta ARG+5
+	#stad 5
 	lda eyeZ+1
-	sta ARG+6
+	#stad 6
 	#argw 7, FLASH_R
 	lda flashCt			; 10..1 -> strength 40..4, 0 -> off.
 	asl a				; Forty is far past the sixteen levels
 	asl a				; the map has, and lightAdjust clamps:
-	sta ARG+9			; near the muzzle the wall goes white.
+	#stad 9			; near the muzzle the wall goes white.
 	#cmd2 R2_SET_LIGHT
 	lda flashCt
 	beq slDone
@@ -930,14 +930,14 @@ statusBar
 	asl a
 	asl a
 	asl a
-	sta ARG+4
+	#stad 4
 	lda #0
-	sta ARG+5
+	#stad 5
 	#argw 6, 8
 	#argb 8, 7*32+28
 	#cmd0 OP_RECT_FILL
 	lda #2
-	sta CMD_HI
+	sta CLASS
 	rts
 
 ; ======================================================================

@@ -97,7 +97,7 @@ start
 	; identical opening fails every line.
 	#argb 0, BG
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	pha
 	jsr pfCode
 	#showw pfVal, "C1 CODE"
@@ -107,7 +107,7 @@ start
 
 	#stgRead RB, 0, 0, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	pha
 	jsr pfCode
 	#showw pfVal, "R1 CODE"
@@ -136,13 +136,13 @@ start
 
 	#argb 0, BG
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	jsr pfCode
 	#showw pfVal, "C2 CODE"
 
 	#stgRead RB, 0, 0, 8, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	jsr pfCode
 	#showw pfVal, "R2 CODE"
 
@@ -162,7 +162,7 @@ start
 pfLoop
 	#argb 0, BG
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	cmp #ERR_OK
 	beq +
 	inc pfVal

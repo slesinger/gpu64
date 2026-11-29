@@ -196,11 +196,13 @@ blitFromReu
 	#argw 12, 8
 	lda #OP_BLIT
 	jmp cmd0
+	#argsync 0
 
 readBack
 	#stgRead RB, 0, 0, 8, 8
 	lda #OP_READ_RECT
 	jmp cmd0
+	#argsync 0
 
 ; ----------------------------------------------------------------------
 ; Tally. Compares TSRC against RB and folds the verdict into the counters,

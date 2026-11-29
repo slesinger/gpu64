@@ -107,13 +107,8 @@
 ;      (at your option) any later version.
 ;
 
-CMD_HI   = $df50
-CMD_LO   = $df51
-STATUS   = $df52
-ERRCODE  = $df53
-ID       = $df54		; ID_LO/ID_HI = $df54/$df55
-ARG      = $df56		; ARG0..ARG15 = $df56..$df65
-RESULT   = $df66		; class 1 only
+	.include "gpu64_port.inc"	; the register port, $DFD8-$DFDE
+ID       = ID_LO		; ID_LO/ID_HI are adjacent: ID, ID+1
 
 ; class 0
 OP_GET_INFO    = $06
@@ -377,22 +372,22 @@ pgGood
 ; milestone 4 releases did not do -- if that alone broke class 0, nothing
 ; below is worth reading.
 	lda #0
-	sta CMD_HI			; class 0
+	sta CLASS			; class 0
 
 	lda #0
-	sta ARG+0			; space = C64 RAM
+	#stad 0			; space = C64 RAM
 	lda #<INFOBUF
-	sta ARG+1
+	#stad 1
 	lda #>INFOBUF
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3			; addr = $00c000
+	#stad 3			; addr = $00c000
 	lda #16
-	sta ARG+4
+	#stad 4
 	lda #0
-	sta ARG+5			; len = 16
+	#stad 5			; len = 16
 	lda #OP_GET_INFO
-	sta CMD_LO
+	#fireop
 
 	lda #ROW_MAGIC
 	jsr setrow
@@ -423,11 +418,11 @@ copyMagic
 	sta (SCRPTR),y
 
 ; ===================== test 2: class 1 accepts ========================
-; The two opcodes phase 0 implements. Both should answer OK. CMD_HI is
+; The two opcodes phase 0 implements. Both should answer OK. CLASS is
 ; sticky, so this one write puts us in class 1 for everything that follows
 ; -- the REU registers below are a separate window and are unaffected.
 	lda #1
-	sta CMD_HI
+	sta CLASS
 
 	lda #0
 	sta ID
@@ -441,18 +436,20 @@ copyMagic
 	; ARG15 -- gpu64_api.h. Staged separately for each, because the
 	; firmware spends ARG15 on every dispatch: the key the SCENE_RESET
 	; used is already gone by the time LOOP_STOP is written.
+	#argat 15
 	lda #$a5
-	sta ARG+15
+	#stad 15
 	lda #OP_SCENE_RESET
-	sta CMD_LO
+	#fireop
 	lda ERRCODE
 	sta v_acc1
 	jsr prhex			; first pair -- expect 00
 
+	#argat 15
 	lda #$a5
-	sta ARG+15
+	#stad 15
 	lda #OP_LOOP_STOP
-	sta CMD_LO
+	#fireop
 	lda ERRCODE
 	sta v_acc2
 	jsr prhex			; second pair -- expect 00
@@ -467,7 +464,7 @@ copyMagic
 	ldy #COL_VAL
 
 	lda #OP_DRAW_MESH
-	sta CMD_LO
+	#fireop
 	lda ERRCODE
 	sta v_rej1
 	jsr prhex			; first pair -- expect 01
@@ -475,9 +472,9 @@ copyMagic
 ; A class that does not exist at all, to prove the dispatcher's class check
 ; still runs ahead of the opcode check.
 	lda #2
-	sta CMD_HI
+	sta CLASS
 	lda #OP_SCENE_RESET
-	sta CMD_LO
+	#fireop
 	lda ERRCODE
 	sta v_rej2
 	jsr prhex			; second pair -- expect 02
@@ -495,7 +492,7 @@ copyMagic
 ; and is the good outcome. A non-zero count means the ring filled and the
 ; rejection path works. Both are passes; a hang is not.
 	lda #1
-	sta CMD_HI
+	sta CLASS
 
 	lda #0
 	sta floodn
@@ -505,10 +502,11 @@ floodLoop
 	; Re-staged every iteration: the key is one-shot and the previous
 	; dispatch spent it -- gpu64_api.h. Two instructions, inside the loop
 	; this test is timing, and that is the honest shape of the command.
+	#argat 15
 	lda #$a5
-	sta ARG+15
+	#stad 15
 	lda #OP_LOOP_STOP
-	sta CMD_LO
+	#fireop
 
 	lda ERRCODE
 	cmp #ERR_QUEUE_FULL
@@ -579,10 +577,11 @@ tripLoop
 	inc reuc+1
 noCarry2
 
+	#argat 15
 	lda #$a5
-	sta ARG+15
+	#stad 15
 	lda #OP_LOOP_STOP
-	sta CMD_LO
+	#fireop
 
 	inc framec
 	bne noCarry1
@@ -637,14 +636,15 @@ done
 	jsr verdict
 
 	; Put gpu64's log overlay back on -- LOG_ENABLE(1) is what makes the
-	; firmware print its own counters. It is a class 0 opcode, so CMD_HI
+	; firmware print its own counters. It is a class 0 opcode, so CLASS
 	; has to go back first.
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	lda #1
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	lda #OP_LOG_ENABLE
-	sta CMD_LO
+	#fireop
 
 	; Stop here rather than returning to BASIC. The log now fills rows 15-24,
 	; so there is nowhere left to park the cursor: "READY." would either land

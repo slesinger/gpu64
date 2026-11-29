@@ -92,7 +92,7 @@ start
 	#poison RB, 16, $aa
 	#argblob 0, SPACE_C64, RB, 16
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "GET INFO"
 
@@ -107,9 +107,9 @@ start
 
 	#argb 0, BG
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	lda #R2_RESET
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "RESET"
 
@@ -119,11 +119,11 @@ start
 	#argw 4, 320
 	#argw 6, 200
 	lda #R2_SET_VIEW
-	jsr cmd2
+	#kcmd2
 	#argblob 0, SPACE_C64, 0, 0
 	#argb 6, 0
 	lda #R2_SET_COLORMAP
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "SECTOR SETUP"
 
@@ -136,7 +136,7 @@ start
 	; renders wrongly for the rest of the session.
 	#r2sectors badSec, 1
 	lda #R2_SET_SECTORS
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "SEC CEIL LOW"
 
@@ -144,7 +144,7 @@ start
 	#argblob 0, SPACE_C64, secTab, NSEC*R2_SEC-1
 	#argw 6, NSEC
 	lda #R2_SET_SECTORS
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "SEC BAD LEN"
 
@@ -152,25 +152,25 @@ start
 	; a level whose heights are whatever the last one's were.
 	#r2sectors secTab, 0
 	lda #R2_SET_SECTORS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "SEC DROP TABLE"
 
 	#r2batch2 solidW, 1
 	lda #R2_DRAW_SECTORS
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "SEC NO TABLE"
 
 	#r2sectors secTab, NSEC
 	lda #R2_SET_SECTORS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "SET SECTORS"
 
 	#r2cam 0, 0, 0, $0080, $0200, $a000
 	lda #R2_SET_CAMERA
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "SET CAMERA"
 
@@ -180,16 +180,16 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch2 solidW, 1
 	lda #R2_DRAW_SECTORS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW SECTORS"
 
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 1		; accepted
 	#expectw STATS+4, 0		; rejected
@@ -201,7 +201,7 @@ start
 	; the middle of a wall would never see one.
 	#stgRead RB, 78, 80, 4, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; x=78
 	#expectb RB+1, BG		; x=79
@@ -212,7 +212,7 @@ start
 
 	#stgRead RB, 238, 80, 4, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, MIDC
 	#expectb RB+1, MIDC		; x=239, last column
@@ -223,7 +223,7 @@ start
 
 	#stgRead RB, 160, 38, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; y=38
 	#expectb RB+1, BG		; y=39
@@ -234,7 +234,7 @@ start
 
 	#stgRead RB, 160, 118, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, MIDC
 	#expectb RB+1, MIDC		; y=119, floor 0.0
@@ -247,14 +247,14 @@ start
 	; the same verdict a record naming a missing texture gets.
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch2 badIdW, 1
 	lda #R2_DRAW_SECTORS
-	jsr cmd2
+	#kcmd2
 	#raw
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 0
 	#expectw STATS+4, 1
@@ -267,16 +267,16 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch2 portalW, 1
 	lda #R2_DRAW_SECTORS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW PORTAL"
 
 	#stgRead RB, 160, 58, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, UPC		; y=58, upper band
 	#expectb RB+1, UPC		; y=59, its last row
@@ -287,7 +287,7 @@ start
 
 	#stgRead RB, 160, 98, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; y=98, still the window
 	#expectb RB+1, BG		; y=99, its last row
@@ -298,7 +298,7 @@ start
 
 	#stgRead RB, 160, 118, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, LOWC
 	#expectb RB+1, LOWC		; y=119, floor 0.0
@@ -315,16 +315,16 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch2 portalW, 2		; near first, then far
 	lda #R2_DRAW_SECTORS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW DEPTH"
 
 	#stgRead RB, 160, 68, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; y=68, above the far wall
 	#expectb RB+1, BG		; y=69
@@ -335,7 +335,7 @@ start
 
 	#stgRead RB, 160, 98, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, FARC		; y=98, still the far wall
 	#expectb RB+1, FARC		; y=99
@@ -348,7 +348,7 @@ start
 	; distance puts them: columns 120..199 inside the window.
 	#stgRead RB, 118, 80, 4, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; x=118, past the far wall
 	#expectb RB+1, BG		; x=119
@@ -362,13 +362,13 @@ start
 	; Doom's BSP tree, so it is asserted and not assumed.
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch2 swapW, 2		; far first, then near
 	lda #R2_DRAW_SECTORS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 98, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, FARC
 	#expectb RB+1, FARC
@@ -383,13 +383,13 @@ start
 
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2cam 0, 0, 0, $0080, $0200, $a000, R2_CAM_PAINT
 	lda #R2_SET_CAMERA
-	jsr cmd2
+	#kcmd2
 	#r2batch2 solidW, 1
 	lda #R2_DRAW_SECTORS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "PAINT FLATS"
 
@@ -397,7 +397,7 @@ start
 	; lets two rooms in one level have different floors.
 	#stgRead RB, 160, 30, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, CEILC
 	#useacc
@@ -405,7 +405,7 @@ start
 
 	#stgRead RB, 160, 150, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, FLOORC
 	#useacc
@@ -413,7 +413,7 @@ start
 
 	#stgRead RB, 10, 30, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; a column no wall covered
 	#useacc
@@ -424,13 +424,13 @@ start
 	; appear against it.
 	#argb 0, BG
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#r2batch2 skyW, 1
 	lda #R2_DRAW_SECTORS
-	jsr cmd2
+	#kcmd2
 	#stgRead RB, 160, 30, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; sky, left alone
 	#useacc
@@ -438,7 +438,7 @@ start
 
 	#stgRead RB, 160, 150, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, FLOORC		; but the floor is still painted
 	#useacc

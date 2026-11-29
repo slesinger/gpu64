@@ -66,13 +66,7 @@
 ;      (at your option) any later version.
 ;
 
-CMD_HI   = $df50
-CMD_LO   = $df51
-ERRCODE  = $df53
-ID_LO    = $df54
-ID_HI    = $df55
-ARG      = $df56
-RESULT   = $df66
+	.include "gpu64_port.inc"	; the register port, $DFD8-$DFDE
 
 OP_ARENA_STATUS   = $09
 OP_UPLOAD_TEXTURE = $11
@@ -110,7 +104,7 @@ start
 
 	; --- the arena before anything has been uploaded ----------------
 	lda #OP_ARENA_STATUS
-	jsr cmd1
+	#kcmd1
 	lda RESULT
 	sta startFree
 	lda #3
@@ -127,24 +121,24 @@ upLoop
 	sta ID_HI
 
 	lda #0				; space 0 = C64 RAM
-	sta ARG+0
+	#stad 0
 	lda #<TEXBUF
-	sta ARG+1
+	#stad 1
 	lda #>TEXBUF
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	lda #<4096
-	sta ARG+4
+	#stad 4
 	lda #>4096
-	sta ARG+5
+	#stad 5
 	lda #6				; 1<<6 = 64 wide
-	sta ARG+6
+	#stad 6
 	lda #6				; 1<<6 = 64 high
-	sta ARG+7
+	#stad 7
 
 	lda #OP_UPLOAD_TEXTURE
-	jsr cmd1
+	#kcmd1
 	cmp #ERR_OK
 	bne upDone
 
@@ -164,7 +158,7 @@ upDone
 	sta lastErr
 
 	lda #OP_ARENA_STATUS
-	jsr cmd1
+	#kcmd1
 	lda RESULT
 	sta endFree
 
@@ -172,15 +166,15 @@ upDone
 	jsr verdict
 
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	rts
 
 ; ----------------------------------------------------------------------
 
 cmd1
 	ldx #1
-	stx CMD_HI
-	sta CMD_LO
+	stx CLASS
+	#fireop
 	lda ERRCODE
 	rts
 
@@ -234,7 +228,7 @@ showAll
 
 showLive
 	lda #OP_ARENA_STATUS
-	jsr cmd1
+	#kcmd1
 	lda RESULT
 	pha
 	lda #7

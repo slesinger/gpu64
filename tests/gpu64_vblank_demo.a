@@ -70,11 +70,7 @@
 ;      (at your option) any later version.
 ;
 
-CMD_HI   = $df50
-CMD_LO   = $df51
-STATUS   = $df52
-ERRCODE  = $df53
-ARG      = $df56		; ARG0..ARG15 = $df56..$df65
+	.include "gpu64_port.inc"	; the register port, $DFD8-$DFDE
 
 ; opcodes used here (docs/api_design.md, class 0)
 OP_VBLANK_ARM  = $02
@@ -114,23 +110,23 @@ start
 	sei
 
 	lda #0
-	sta CMD_HI			; class 0 (sticky; this is the only time we set it)
+	sta CLASS			; class 0 (sticky; this is the only time we set it)
 
 	; --- GET_INFO -> $c000, for the magic and the frame period ---------
 	lda #0
-	sta ARG+0			; space = C64 RAM
+	#stad 0			; space = C64 RAM
 	lda #<INFOBUF
-	sta ARG+1
+	#stad 1
 	lda #>INFOBUF
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3			; addr = $00c000
+	#stad 3			; addr = $00c000
 	lda #16
-	sta ARG+4
+	#stad 4
 	lda #0
-	sta ARG+5			; len = 16
+	#stad 5			; len = 16
 	lda #OP_GET_INFO
-	sta CMD_LO
+	#fireop
 
 	ldx #0
 copyMagic
@@ -163,14 +159,16 @@ copyMagic
 haveClock
 	; --- set the scene -------------------------------------------------
 	lda #0
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	lda #OP_SET_BORDER		; black border
-	sta CMD_LO
+	#fireop
 
 	lda #1				; draw into page 1 first; every PAGE_FLIP
-	sta ARG+0			; after this swaps the pages for us
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0			; after this swaps the pages for us
 	lda #OP_SET_DRAW_PG
-	sta CMD_LO
+	#fireop
 
 	lda #0
 	sta framec
@@ -186,40 +184,43 @@ waitVb
 	beq waitVb
 
 	lda #OP_VBLANK_ACK
-	sta CMD_LO
+	#fireop
 
 	; redraw the back page: blue field, white bar at xpos
 	lda #6
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	lda #OP_CLEAR
-	sta CMD_LO
+	#fireop
 
 	lda xpos
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	lda #0
-	sta ARG+1			; x = xpos (0..255, so the high byte is 0)
+	#stad 1			; x = xpos (0..255, so the high byte is 0)
 	lda #80
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3			; y = 80
+	#stad 3			; y = 80
 	lda #40
-	sta ARG+4
+	#stad 4
 	lda #0
-	sta ARG+5			; w = 40
+	#stad 5			; w = 40
 	lda #40
-	sta ARG+6
+	#stad 6
 	lda #0
-	sta ARG+7			; h = 40
+	#stad 7			; h = 40
 	lda #1				; white
-	sta ARG+8
+	#stad 8
 	lda #OP_RECT_FILL
-	sta CMD_LO
+	#fireop
 
 	; ask for the flip to happen at the next boundary, then wait for it
 	lda #1
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	lda #OP_PAGE_FLIP
-	sta CMD_LO
+	#fireop
 
 waitFlip
 	lda STATUS
@@ -265,9 +266,10 @@ noCarry1
 	sta IRQVEC+1
 
 	lda #1
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	lda #OP_VBLANK_ARM
-	sta CMD_LO
+	#fireop
 
 	lda #0
 	sta timeout
@@ -293,9 +295,10 @@ irqDone
 	sei
 
 	lda #0
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	lda #OP_VBLANK_ARM		; disarm
-	sta CMD_LO
+	#fireop
 
 	lda oldirq
 	sta IRQVEC
@@ -322,9 +325,10 @@ done
 	; the way it found it. LOG_ENABLE is exempt from the auto-hide, so this
 	; sticks.
 	lda #1
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	lda #OP_LOG_ENABLE
-	sta CMD_LO
+	#fireop
 
 	cli
 	rts
@@ -343,7 +347,7 @@ irqHandler
 noCarry2
 
 	lda #OP_VBLANK_ACK
-	sta CMD_LO
+	#fireop
 notOurs
 	jmp KERNIRQ
 

@@ -125,7 +125,7 @@ start
 	#cmd OP_PAL_LOAD
 
 	lda #2
-	sta CMD_HI
+	sta CLASS
 	#cmd R2_RESET
 
 	#argw 0, 0
@@ -190,15 +190,15 @@ frame
 	;    five bytes that change, five that never do. Written out rather
 	;    than through #r2cam because the position comes from variables.
 	lda posX
-	sta ARG+0
+	#stad 0
 	lda posX+1
-	sta ARG+1
+	#stad 1
 	lda posY
-	sta ARG+2
+	#stad 2
 	lda posY+1
-	sta ARG+3
+	#stad 3
 	lda plAng
-	sta ARG+4
+	#stad 4
 	#argb 5, R2_CAM_PAINT
 	#argw 6, EYE_H
 	#argw 8, CEIL_H
@@ -234,9 +234,9 @@ frame
 	sta sprY
 	#argw 0, 112
 	lda sprY
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	#argw 4, 96
 	#argw 6, 96
 	#argb 8, 1
@@ -262,7 +262,7 @@ frame
 	jmp frame
 frDone
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	jsr dmHold
 	rts
 
@@ -342,7 +342,7 @@ mpDone
 
 statusBar
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	#argw 0, 0
 	#argw 2, VIEW_H
 	#argw 4, FB_W

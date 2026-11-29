@@ -464,11 +464,11 @@ mfId
 intermission
 	jsr sfxOff
 	lda #1
-	sta CMD_HI
+	sta CLASS
 	ldx #8
 imStop
-	lda #KEY_DESTRUCTIVE
-	sta ARG+15
+	jsr keyDestr			; ARG15 = KEY_DESTRUCTIVE
+	#argsync 16
 	lda #OP_LOOP_STOP
 	jsr cmdSeq1
 	lda seqMiss
@@ -477,7 +477,7 @@ imStop
 	bne imStop
 imStopped
 	lda #0
-	sta CMD_HI
+	sta CLASS
 
 	; The stats, from the counts, once.
 	lda playSec

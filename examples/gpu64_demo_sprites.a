@@ -116,7 +116,7 @@ bgCol
 bgDark
 	lda #DKGREY
 bgSet
-	sta ARG+8
+	#stad 8
 	#cmd OP_RECT_FILL
 
 	inc cellX

@@ -30,7 +30,7 @@ provide `gpu64_tune.bin` (see [games/stunts/README.md](../stunts/README.md)).
 |---|---|
 | `gpu64_demo_quake.a` | A walkable room with directional monsters: class 2, `DRAW_WORLD`/`DRAW_THINGS`. |
 | `gpu64_demo_quake3d.a` | The same idea on the class 1 scene graph; read it for checked dispatch and the state-refresh ring. |
-| `gpu64_demo_level.a` | Loads a whole level from the REU image. |
+| `gpu64_demo_level.a` | Loads `quake.reu` with `LOAD_PACK`, then a whole level from it. |
 | `gpu64_demo_game.a` + `gpu64_game_*.inc` | The game: combat, AI, doors, pause menu, title screens, sound. |
 
 PC check: `tools/examples.sh quake3d` renders every frame through the

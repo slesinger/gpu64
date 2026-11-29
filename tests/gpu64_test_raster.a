@@ -99,7 +99,7 @@ start
 	#poison RB, 16, $aa
 	#argblob 0, SPACE_C64, RB, 16
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "GET INFO"
 
@@ -115,12 +115,12 @@ start
 	; A clean page to draw on, and a known class 2 state.
 	#argb 0, BG
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "CLEAR"
 
 	lda #R2_RESET
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "RESET"
 
@@ -133,7 +133,7 @@ start
 	#argw 4, FB_W
 	#argw 6, FB_H
 	lda #R2_SET_VIEW
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "VIEW FULL"
 
@@ -142,7 +142,7 @@ start
 	#argw 4, 0
 	#argw 6, 10
 	lda #R2_SET_VIEW
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "VIEW W0"
 
@@ -151,7 +151,7 @@ start
 	#argw 4, 40
 	#argw 6, 10
 	lda #R2_SET_VIEW
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "VIEW OFF PAGE"
 
@@ -174,7 +174,7 @@ start
 	#argw 8, TEXH
 	#argb 10, 0			; source is already column-major
 	lda #R2_UPLOAD_TEX
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "UPLOAD TEX"
 
@@ -184,7 +184,7 @@ start
 	#argw 8, 3
 	#argb 10, 0
 	lda #R2_UPLOAD_TEX
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "UPLOAD ODD H"
 
@@ -194,7 +194,7 @@ start
 	#argw 8, TEXH
 	#argb 10, 0
 	lda #R2_UPLOAD_TEX
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "UPLOAD BAD LEN"
 
@@ -208,7 +208,7 @@ start
 	#argw 8, TEXH
 	#argb 10, 0
 	lda #R2_UPLOAD_TEX
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ID
 	#check "UPLOAD ID 0"
 
@@ -220,13 +220,13 @@ start
 	#argw 4, 8
 	#argw 6, 8
 	lda #R2_SET_VIEW
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "VIEW SMALL"
 
 	#argb 0, 7
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "FILL VIEW"
 
@@ -236,7 +236,7 @@ start
 	#poison RB, 100, $aa
 	#stgRead RB, 9, 9, 10, 10
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "READ FILL"
 
@@ -262,7 +262,7 @@ start
 	#argw 4, FB_W
 	#argw 6, FB_H
 	lda #R2_SET_VIEW
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "VIEW FULL 2"
 
@@ -275,7 +275,7 @@ start
 
 	#r2batch BATCH, 2
 	lda #R2_DRAW_COLUMNS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW COLUMNS"
 
@@ -284,7 +284,7 @@ start
 	#poison RB, 40, $aa
 	#stgRead RB, 39, 3, 4, 10
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "READ COLUMNS"
 
@@ -316,14 +316,14 @@ start
 	#r2col BATCH, 60, -2, 5, TEXID, 0, 0, 0, $0100
 	#r2batch BATCH, 1
 	lda #R2_DRAW_COLUMNS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "COLUMN CLIP"
 
 	#poison RB, 8, $aa
 	#stgRead RB, 60, 0, 1, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "READ CLIP"
 
@@ -344,14 +344,14 @@ start
 	#r2col BATCH+R2_REC, 70, 0, 5, R2_SOLID, 0, 1, 0, 0
 	#r2batch BATCH, 2
 	lda #R2_DRAW_COLUMNS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "BATCH BAD REC"
 
 	#poison STATS, 16, $aa
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "STATS"
 
@@ -370,13 +370,13 @@ start
 	#r2col BATCH, 70, 0, 5, 200, 0, 0, 0, 0
 	#r2batch BATCH, 1
 	lda #R2_DRAW_COLUMNS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "BAD TEXID"
 
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+2, 0		; nothing accepted
 	#expectw STATS+4, 1		; one rejected
@@ -391,14 +391,14 @@ start
 	jsr sumBatch1			; correct sum into BATCH+R2_REC
 	#r2batch BATCH, 1, R2_BATCH_SUM
 	lda #R2_DRAW_COLUMNS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "BATCH SUM OK"
 
 	#poison RB, 4, $aa
 	#stgRead RB, 80, 0, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, 5
 	#expectb RB+3, 5
@@ -413,14 +413,14 @@ start
 	#r2col BATCH, 81, 0, 3, R2_SOLID, 0, 5, 0, 0
 	#r2batch BATCH, 1, R2_BATCH_SUM
 	lda #R2_DRAW_COLUMNS
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "BATCH SUM BAD"
 
 	#poison RB, 4, $aa
 	#stgRead RB, 81, 0, 1, 4
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; nothing was drawn
 	#expectb RB+3, BG
@@ -433,7 +433,7 @@ start
 	#argb 8, 0
 	#argb 9, 0
 	lda #R2_DRAW_COLUMNS
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "BATCH BAD LEN"
 
@@ -444,7 +444,7 @@ start
 	#argb 8, 0
 	#argb 9, 0
 	lda #R2_DRAW_COLUMNS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "BATCH COUNT 0"
 
@@ -456,14 +456,14 @@ start
 	#r2span BATCH, 30, 100, 107, TEXID, 0, 0, 0, $0100, 0
 	#r2batch BATCH, 1
 	lda #R2_DRAW_SPANS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW SPANS"
 
 	#poison RB, 10, $aa
 	#stgRead RB, 99, 30, 10, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; x=99, just left of the span
 	#expectb RB+1, $10		; x=100, u=0
@@ -479,14 +479,14 @@ start
 	#r2span BATCH, 31, 100, 103, R2_SOLID, 0, 12, 0, 0, 0
 	#r2batch BATCH, 1
 	lda #R2_DRAW_SPANS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "SPAN SOLID"
 
 	#poison RB, 6, $aa
 	#stgRead RB, 99, 31, 6, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG
 	#expectb RB+1, 12
@@ -515,14 +515,14 @@ start
 	#argw 12, 199			; clipY1
 	#argb 14, 0			; flags: opaque
 	lda #R2_DRAW_SPRITE
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "DRAW SPRITE"
 
 	#poison RB, 100, $aa
 	#stgRead RB, 149, 39, 10, 10
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; (149,39) outside, top-left
 	#expectb RB+11, $10		; (150,40) texel (0,0)
@@ -539,7 +539,7 @@ start
 	; which is where it would have been without the clip.
 	#argb 0, BG
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	#raw
 
 	#argw 0, 150
@@ -552,14 +552,14 @@ start
 	#argw 12, 199
 	#argb 14, 0
 	lda #R2_DRAW_SPRITE
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "SPRITE CLIPPED"
 
 	#poison RB, 8, $aa
 	#stgRead RB, 150, 40, 1, 8
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, BG		; row 40, clipped away
 	#expectb RB+3, BG		; row 43, the last clipped one
@@ -586,7 +586,7 @@ start
 	#argw 12, 199
 	#argb 14, 0
 	lda #R2_DRAW_SPRITE
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ID
 	#check "SPRITE BAD ID"
 
@@ -600,14 +600,14 @@ start
 	#argblob 0, SPACE_C64, CMAP, 512
 	#argb 6, 2
 	lda #R2_SET_COLORMAP
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "SET COLORMAP"
 
 	#argblob 0, SPACE_C64, CMAP, 511
 	#argb 6, 2
 	lda #R2_SET_COLORMAP
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ARGS
 	#check "CMAP BAD LEN"
 
@@ -618,14 +618,14 @@ start
 	#r2col BATCH+2*R2_REC, 92, 0, 1, R2_SOLID, 200, 9, 0, 0
 	#r2batch BATCH, 3
 	lda #R2_DRAW_COLUMNS
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "LIT COLUMNS"
 
 	#poison RB, 3, $aa
 	#stgRead RB, 90, 0, 3, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectb RB+0, 1		; light 0 -> mapped
 	#expectb RB+1, 9		; light 1 -> identity
@@ -633,11 +633,12 @@ start
 	#useacc
 	#check "LIGHT LEVELS"
 
-	; levels = 0 is the way back to no lighting at all, and takes no
-	; blob with it.
+	; levels = 0 is the way back to no lighting at all. The blob is not
+	; read, but it is still part of the stream, so it is sent as zeros.
+	#argblob 0, 0, 0, 0
 	#argb 6, 0
 	lda #R2_SET_COLORMAP
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "COLORMAP OFF"
 
@@ -649,12 +650,12 @@ start
 	lda #>TEXID
 	sta ID_HI
 	lda #R2_FREE_TEX
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "FREE TEX"
 
 	lda #R2_FREE_TEX
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_ID
 	#check "FREE TWICE"
 
@@ -662,12 +663,12 @@ start
 	#r2col BATCH, 95, 0, 5, TEXID, 0, 0, 0, 0
 	#r2batch BATCH, 1
 	lda #R2_DRAW_COLUMNS
-	jsr cmd2
+	#kcmd2
 	#raw
 
 	#argblob 0, SPACE_C64, STATS, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	#clracc
 	#expectw STATS+4, 1		; rejected
 	#useacc
@@ -677,7 +678,7 @@ start
 	; An opcode class 2 does not have.
 	; ---------------------------------------------------------------
 	lda #$7f
-	jsr cmd2
+	#kcmd2
 	#wantErr ERR_BAD_OPCODE
 	#check "BAD OPCODE"
 

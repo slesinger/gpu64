@@ -15,31 +15,44 @@ the game. The gpu64 draws it in 3D on its HDMI screen.
   is drawn there, so the C64's own video output can stay unconnected.
 - A joystick in **port 2**, or the keyboard.
 - Two files, which always go together:
-  - `gpu64_demo_stunt.prg`, the game
+  - the game: `stunts.prg` (or `stunts.d64` for a C64 Ultimate)
   - `stunts.reu`, its graphics, fonts and tracks
 
 ## Installing
 
-Copy the two files to the gpu64's SD card:
+The gpu64 release already has both in place. By hand:
 
-| File | Folder on the card |
-|------|--------------------|
-| `gpu64_demo_stunt.prg` | `RAD_PRG` |
-| `stunts.reu` | `REU` |
+| File | Where |
+|------|-------|
+| `stunts.prg` + `stunts.reu` | Original C64: gpu64's SD card, `RAD_PRG/gpu64/1-games/` |
+| `stunts.d64` + `stunts.reu` | C64 Ultimate: its own SD card or USB stick, `gpu64/1-games/` |
+
+Keep the `.reu` in the same folder as the game.
 
 ## Starting the game
 
-1. Switch on. The RAD menu appears.
-2. Press **T** until the menu reads **REU**. Do this first: pressing T clears
-   the image you have selected.
-3. Select **`stunts.reu`** as the REU image.
-4. Run **`gpu64_demo_stunt.prg`**.
+It works the same on an original C64 and on a C64 Ultimate (for the C64
+Ultimate settings, see the gpu64 install guide).
+
+1. Switch on.
+2. Start the game. On an original C64, press the cartridge button and pick
+   `gpu64/1-games/stunts.prg` from the RAD menu. On a C64 Ultimate, select
+   `gpu64/1-games/stunts.d64`, choose **Mount** (not Run), then type
+   `LOAD"*",8,1` and `RUN`. The first time only, before that: move to
+   `gpu64/1-games/stunts.reu` in the file browser, press RETURN and choose
+   **Load in to REU**.
+3. The C64 screen says **LOADING STUNTS.REU** with a percentage while the
+   game data loads. On a C64 Ultimate the very first start says **COPYING**
+   and **SAVING** first: the data is copied from the C64U's REU onto the
+   gpu64 cartridge once, and later starts skip that. If it says
+   **C64U: LOAD STUNTS.REU INTO THE REU**, do that and start again.
 
 The HONDANI logo appears, then the title screen with Led Storm playing.
 Press fire.
 
-If the screen says **SELECT STUNTS.REU IN THE RAD MENU**, a different REU
-image is selected, or none is. Go back to the RAD menu and repeat steps 2–4.
+If the screen says **PUT STUNTS.REU NEXT TO THE GAME**, `stunts.reu` is not
+in the same folder as the game. **C64U: TURN ON ...** names a C64 Ultimate
+setting that is off (see the gpu64 install guide).
 
 ## Controls
 

@@ -253,7 +253,7 @@ cfNoCheat
 	bcc cfGun
 	cmp #$ff			; still the press that restarted
 	beq cfGun
-	jsr fire
+	jsr fireWeapon
 cfGun
 	jsr gunStep
 	jmp hudStats
@@ -394,7 +394,7 @@ setWeap
 ; ======================================================================
 ; Firing.
 ; ======================================================================
-fire
+fireWeapon
 	lda plWeap
 	jsr weapOk
 	bcs +

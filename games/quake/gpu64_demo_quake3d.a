@@ -153,7 +153,7 @@
 ;        DISPWHY  commands the firmware dispatched, then the SIGNED
 ;                 difference against what this program sent, then WHY a
 ;                 stuck run is stuck. Zero is a clean run; -NNNN counts
-;                 commands whose CMD_LO write was never sampled, +NNNN
+;                 commands whose FIRE write was never sampled, +NNNN
 ;                 counts commands the firmware ran that were never sent.
 ;                 The closing GET_HEALTH is already allowed for.
 ;
@@ -221,7 +221,7 @@
 ;                 a verdict.
 ;
 ;                   00 ... PHANTOM  no command arrived at all -- the SEQ
-;                                   write never happened, so CMD_LO was
+;                                   write never happened, so FIRE was
 ;                                   written by something that was not this
 ;                                   program. Refusing a command whose SEQ
 ;                                   has not advanced would close the whole
@@ -277,7 +277,7 @@
 ;
 ;      So MISSED is attributed by reading DISP and SEQREP together:
 ;
-;        DISPWHY short by MISSED    the CMD_LO writes were lost
+;        DISPWHY short by MISSED    the FIRE writes were lost
 ;        DISPWHY clean, SEQREP up   the SEQ writes were lost
 ;        DISPWHY clean, SEQREP 1    nothing was lost on the write side
 ;
@@ -322,7 +322,7 @@ OP_LOOP_START        = $06
 OP_LOOP_STOP         = $07
 ; The one-shot key the four destructive opcodes carry, in ARG15. See
 ; gpu64_api.h: the firmware SPENDS ARG15 on every dispatch, so the key is
-; valid for exactly the command that staged it and a phantom CMD_LO write
+; valid for exactly the command that staged it and a phantom FIRE write
 ; arriving at any other moment is refused with $04 instead of obeyed.
 ;
 ; ARG15 and not ARG0, which is where this started on the morning of
@@ -400,7 +400,7 @@ H_STOPPOP = 95			; ...and that one's opcode
 ; scene's active camera to an opcode this program never sent). H_KEYOP is
 ; the reading the run is for: it NAMES the phantom.
 H_KEYREF  = 76			; destructive opcodes refused for want of the key
-H_KEYOP   = 77			; CMD_LO of the last such refusal
+H_KEYOP   = 77			; FIRE of the last such refusal
 H_CAMLOST = 78			; times the live scene's active camera went away
 H_WIPES   = 79			; SCENE_RESETs that ran against a built scene
 
@@ -588,11 +588,13 @@ start
 	#cmd OP_PAL_LOAD
 
 	lda #1				; class 1 from here to the end
-	sta CMD_HI
+	sta CLASS
 
+	#argat 15
 	#argb ARG_KEY, KEY		; destructive -- see KEY above
 	lda #OP_SCENE_RESET
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	; The whole screen. There is no status bar to leave room for, because
@@ -603,6 +605,7 @@ start
 	#argw 6, FB_H
 	lda #OP_SET_VIEWPORT
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	; 90 degrees, which is the field of view the class 2 demo gets from a
@@ -617,6 +620,7 @@ start
 	#argw 4, $7800
 	lda #OP_SET_PERSPECTIVE
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	; The one directional light, plus an ambient floor so the faces it
@@ -627,17 +631,20 @@ start
 	#argb 6, 4
 	lda #OP_SET_LIGHT3D
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	#argb 0, SKY_COL
 	lda #OP_SET_BACKGROUND
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	; Reads the palette that is up and builds the sixteen-level colormap
 	; every lit pixel is looked up in. It has to follow PAL_LOAD.
 	lda #OP_BUILD_COLORMAP
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	; --- the textures -------------------------------------------------
@@ -687,6 +694,7 @@ stTex
 	#argblob 6, SPACE_C64, faceBlob, FBLOBLEN
 	lda #OP_UPLOAD_MESH
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	jsr buildScene
@@ -743,6 +751,7 @@ stTex
 	#argb 0, 0
 	lda #OP_LOOP_START
 	jsr cmd1
+	#argsync 0
 	sta loopErr
 	jsr logSetup
 
@@ -1074,7 +1083,7 @@ finish
 	jsr sendStop
 
 	lda #0
-	sta CMD_HI
+	sta CLASS
 
 	; The second sample, and the rows it feeds. This is the whole point of
 	; the 2026-09-09 revision: until now MISSED was a numerator with no
@@ -1125,11 +1134,13 @@ buildScene
 	#id16 CAM_ID
 	lda #OP_CREATE_CAMERA
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	#id16 CAM_ID
 	lda #OP_SET_ACTIVE_CAMERA
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	; The level at the world origin: the mesh is already in world
@@ -1138,6 +1149,7 @@ buildScene
 	#argw 0, MESH_ID
 	lda #OP_CREATE_OBJECT
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	#id16 LEVEL_ID
@@ -1146,6 +1158,7 @@ buildScene
 	#arg1616 8, 0
 	lda #OP_SET_POSITION
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	; --- the three monsters -------------------------------------------
@@ -1156,6 +1169,7 @@ bsMon
 	#argw 0, TEX_MON
 	lda #OP_CREATE_SPRITE
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	jsr bsMonId
@@ -1164,18 +1178,21 @@ bsMon
 	#argb 4, SPR_DIRECTIONAL
 	lda #OP_SET_SPRITE
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	jsr monStagePos
 	jsr bsMonId
 	lda #OP_SET_POSITION
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	jsr monStageFace
 	jsr bsMonId
 	lda #OP_SET_ORIENTATION
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	inc monN
@@ -1191,6 +1208,7 @@ bsMon
 	#id16 TORCH_ID
 	lda #OP_CREATE_LIGHT
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	#id16 TORCH_ID
@@ -1199,6 +1217,7 @@ bsMon
 	#arg1616 8, TORCH_Z
 	lda #OP_SET_POSITION
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	#id16 TORCH_ID
@@ -1206,6 +1225,7 @@ bsMon
 	#argw 1, TORCH_R
 	lda #OP_SET_POINT_LIGHT
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	; --- the muzzle flash ---------------------------------------------
@@ -1215,12 +1235,14 @@ bsMon
 	#id16 FLASH_ID
 	lda #OP_CREATE_LIGHT
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	#id16 FLASH_ID
 	#argb 0, 0
 	lda #OP_SET_VISIBLE
 	jsr cmd1
+	#argsync 0
 	jsr logSetup
 
 	#id16 FLASH_ID
@@ -1228,6 +1250,7 @@ bsMon
 	#argw 1, FLASH_R
 	lda #OP_SET_POINT_LIGHT
 	jsr cmd1
+	#argsync 0
 	jmp logSetup
 
 ; ID_LO/ID_HI = the id of monster monN. Node ids here are all under 256, so
@@ -1288,7 +1311,7 @@ monOffX
 ; ======================================================================
 ; The state refresh ring.
 ;
-; SEQACK covers the SEQ write and CMD_LO. It does not cover an ARG or an
+; SEQACK covers the SEQ write and FIRE. It does not cover an ARG or an
 ; ID store, and nothing else does either: a dropped argument byte leaves a
 ; retained node holding a value nobody asked for, with no error, no RESULT
 ; and no way to notice. In a retained scene that is not a glitch for one
@@ -1497,6 +1520,7 @@ rfTorchPos
 +	rts
 
 rfTorchPStage
+	#argsync 0			; reached with the stream at ARG0
 	#arg1616 0, TORCH_X
 	#arg1616 4, TORCH_Y
 	#arg1616 8, TORCH_Z
@@ -1520,6 +1544,7 @@ rfTorchLight
 +	rts
 
 rfTorchLStage
+	#argsync 0			; reached with the stream at ARG0
 	#argb 0, TORCH_S
 	#argw 1, TORCH_R
 	rts
@@ -1554,7 +1579,8 @@ rfFlashLStage
 	lda flashCt
 	asl a
 	asl a
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	#argw 1, FLASH_R
 	rts
 
@@ -1578,11 +1604,12 @@ rfFlashPos
 +	rts
 
 rfFlashPStage
-	ldx #11
+	ldx #0
 -	lda flashPosSave,x
-	sta ARG,x
-	dex
-	bpl -
+	sta DATA
+	inx
+	cpx #12
+	bne -
 	rts
 
 rfFlashPCmd
@@ -1593,12 +1620,12 @@ rfFlashPCmd
 ; The readback fence, re-asserted. It is class 0 state rather than node
 ; state, but it obeys the same rule as every other entry in this table: it
 ; is written once and never again, so nothing else would ever put it back.
-; setDmaWin restores CMD_HI to 1 on the way out -- see below -- because the
+; setDmaWin restores CLASS to 1 on the way out -- see below -- because the
 ; frame loop that calls this runs entirely in class 1.
 rfDmaWin
 	jsr setDmaWin
 	lda #1
-	sta CMD_HI
+	sta CLASS
 	rts
 
 ; ----------------------------------------------------------------------
@@ -1619,12 +1646,13 @@ rfLvlRot
 
 rfZeroRot
 	lda #0
-	sta ARG+0
-	sta ARG+1
-	sta ARG+2
-	sta ARG+3
-	sta ARG+4
-	sta ARG+5
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
+	#stad 1
+	#stad 2
+	#stad 3
+	#stad 4
+	#stad 5
 	rts
 
 rfLvlRotCmd
@@ -1658,6 +1686,7 @@ rfMon2Scale
 ; SET_SCALE is unsigned 8.8 and zero is BAD_ARGS, so one is 256. Stages its
 ; own arguments, which is what makes it safe to call twice.
 rfScaleOne
+	#argsync 0			; reached with the stream at ARG0
 	#argw 0, 256
 	lda #OP_SET_SCALE
 	jmp cmdSeq1
@@ -1693,6 +1722,7 @@ rfMon2Vis
 +	rts
 
 rfVisOne
+	#argsync 0			; reached with the stream at ARG0
 	#argb 0, 1
 	lda #OP_SET_VISIBLE
 	jmp cmdSeq1
@@ -1738,11 +1768,12 @@ rfFlashRotCmd
 ;                                                 positive is looking DOWN
 ;
 ; Both go through cmdSeq1, which re-sends the WHOLE command -- arguments
-; included -- if SEQACK says a write was dropped. Re-firing CMD_LO alone
+; included -- if SEQACK says a write was dropped. Re-firing FIRE alone
 ; would not do: the write that was lost is as likely to have been an
-; argument byte, and the ARG window still holds whatever did land.
+; argument byte -- and FIRE empties the stream, so the arguments have to
+; be staged again in any case.
 ;
-; But SEQACK only ever says so for the SEQ write and for CMD_LO. A lost ARG
+; But SEQACK only ever says so for the SEQ write and for FIRE. A lost ARG
 ; or ID store is invisible to it, and the shadow below then records a
 ; command that half-arrived as a command that arrived -- which is exactly
 ; the permanent corruption the last paragraph of this comment warns about,
@@ -1800,6 +1831,7 @@ lvlPosSend
 lpDone	rts
 
 lvlStagePos
+	#argsync 0			; reached with the stream at ARG0
 	#arg1616 0, 0
 	#arg1616 4, 0
 	#arg1616 8, 0
@@ -1816,6 +1848,7 @@ scPosSend
 	jsr scStagePos
 	jsr scPosCmd
 	beq +
+	jsr scStagePos			; FIRE emptied the stream: stage again
 	jsr scPosCmd
 	bne scpDone
 +	jsr camPosKeep
@@ -1825,6 +1858,7 @@ scRotSend
 	jsr scStageRot
 	jsr scRotCmd
 	beq +
+	jsr scStageRot			; FIRE emptied the stream: stage again
 	jsr scRotCmd
 	bne scrDone
 +	jsr camRotKeep
@@ -1846,21 +1880,22 @@ scPosCmd
 
 scStageRot
 	lda #0
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	lda #64
 	sec
 	sbc plYaw
-	sta ARG+1
+	#stad 1
 
 	lda #0
-	sta ARG+2
+	#stad 2
 	sec				; 0 - (plPitch << 8), which is a
 	sbc plPitch			; borrow-free subtract of the high
-	sta ARG+3			; byte alone when the low byte is 0
+	#stad 3			; byte alone when the low byte is 0
 
 	lda #0
-	sta ARG+4
-	sta ARG+5
+	#stad 4
+	#stad 5
 	rts
 
 scRotCmd
@@ -2044,7 +2079,7 @@ sfMove
 	; this shadow, which is zeroed at load, so a program that never fires
 	; still has a writer for the field.
 	ldx #11
--	lda ARG,x
+-	lda posStaged,x
 	sta flashPosSave,x
 	dex
 	bpl -
@@ -2059,7 +2094,8 @@ sfMove
 	lda flashCt
 	asl a
 	asl a
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	#argw 1, FLASH_R
 	#id16 FLASH_ID
 	lda #OP_SET_POINT_LIGHT
@@ -2077,7 +2113,8 @@ sfVisOnce
 	lda #0
 	.byte $2c			; bit $a901 -- skips the next two bytes
 +	lda #1
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	#id16 FLASH_ID
 	lda #OP_SET_VISIBLE
 	jmp cmdSeq1
@@ -2138,13 +2175,13 @@ wrDone
 ; ======================================================================
 ; Dispatch.
 ;
-; cmd1 is the plain one: the write to CMD_LO halts the C64 for the whole
+; cmd1 is the plain one: the write to FIRE halts the C64 for the whole
 ; command, so ERRCODE is valid on the very next instruction and there is
 ; nothing to poll.
 ;
 ; csDispatch adds the sequence number. It writes an incrementing SEQ before
 ; the dispatch and compares SEQACK after it; a mismatch means the SEQ write
-; or CMD_LO itself was not sampled by the polling loop -- the pre-existing
+; or FIRE itself was not sampled by the polling loop -- the pre-existing
 ; bus defect CLAUDE.md documents, about one write in 180000, not a bug in
 ; this program. It returns A = 0 when the command was seen, and leaves the
 ; ERRCODE in seqErr.
@@ -2164,8 +2201,8 @@ wrDone
 ; ======================================================================
 cmd1
 	ldx #1
-	stx CMD_HI
-	sta CMD_LO
+	stx CLASS
+	#fireop
 	lda ERRCODE
 	; The valid codes run $00-$0C. ANY value above that is not an answer
 	; gpu64 can give, so the read itself failed -- exactly the case
@@ -2181,7 +2218,7 @@ cmd1
 	; was last on the bus, which is usually but not always all-ones -- see
 	; the SEQBAD row, where 99 bad reads returned the value of the
 	; immediately preceding read. So test the range, not the value.
-	cmp #$0d
+	cmp #$0e
 	bcc c1Done			; a real code: the overwhelmingly common path
 	inc errBad
 	bne +
@@ -2202,7 +2239,7 @@ cmd1
 +	ldx #7
 c1ReRead
 	lda ERRCODE
-	cmp #$0d
+	cmp #$0e
 	bcc c1Done
 	dex
 	bne c1ReRead
@@ -2253,6 +2290,7 @@ csSeqOk
 	sta SEQ
 	lda seqOp
 	jsr cmd1
+	#argsync 0
 	sta seqErr
 	lda SEQACK
 	sta firstSeqAck
@@ -2260,7 +2298,7 @@ csSeqOk
 	beq csOk
 
 	; A mismatch, and three different things produce one: the SEQ write was
-	; lost, the CMD_LO write was lost, or this read of SEQACK was. They have
+	; lost, the FIRE write was lost, or this read of SEQACK was. They have
 	; nothing in common and until 2026-09-09 this program blamed all three
 	; on the first.
 	;
@@ -2271,7 +2309,7 @@ csSeqOk
 	; Six cycles, on a path taken once in a few dispatches.
 	;
 	; The other two are separated on the firmware side, by GET_HEALTH bytes
-	; 64-71: dispatches short by this count means the CMD_LO writes were
+	; 64-71: dispatches short by this count means the FIRE writes were
 	; lost, seqRepeat equal to it means the SEQ writes were.
 	lda SEQACK
 	cmp seqCounter
@@ -2357,54 +2395,65 @@ csOk
 ; X = the zero page address of a signed 8.8 value, Y = an ARG offset.
 ; Writes the four bytes of the 16.16 SET_POSITION takes: the 8.8 value
 ; shifted left eight and sign-extended.
+; Y must be where the stream already is: the bytes go to DATA, and Y only
+; files a copy of them in posStaged.
 put1616
 	lda #0
-	sta ARG,y
+	sta DATA
+	sta posStaged,y
 	iny
 	lda $00,x
-	sta ARG,y
+	sta DATA
+	sta posStaged,y
 	iny
 	lda $01,x
-	sta ARG,y
+	sta DATA
+	sta posStaged,y
 	iny
 	lda $01,x
 	and #$80
 	beq +
 	lda #$ff
-+	sta ARG,y
++	sta DATA
+	sta posStaged,y
 	rts
 
 ; The same for eyeZ, which is in ordinary RAM rather than zero page. It is
 ; a height above the floor and so is never negative, which is why the top
 ; byte is a constant zero.
 argEye
+	#argsync 4			; always called right after put1616 for ARG0-3
 	lda #0
-	sta ARG+4
+	#stad 4
+	sta posStaged+4
+	sta posStaged+7
 	lda eyeZ
-	sta ARG+5
+	#stad 5
+	sta posStaged+5
 	lda eyeZ+1
-	sta ARG+6
+	#stad 6
+	sta posStaged+6
 	lda #0
-	sta ARG+7
+	#stad 7
 	rts
 
 ; X = a byte offset into monRec, Y = an ARG offset. Leaves X advanced by
 ; two, so three calls walk one record's x, y and z.
 putTab1616
 	lda #0
-	sta ARG,y
+	sta DATA
 	iny
 	lda monRec,x
-	sta ARG,y
+	sta DATA
 	iny
 	inx
 	lda monRec,x
-	sta ARG,y
+	sta DATA
 	iny
 	and #$80
 	beq +
 	lda #$ff
-+	sta ARG,y
++	sta DATA
 	inx
 	rts
 
@@ -2413,33 +2462,37 @@ putTab1616
 faceToYaw
 	sta ftTmp
 	lda #0
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	lda #64
 	sec
 	sbc ftTmp
-	sta ARG+1
+	#stad 1
 	lda #0
-	sta ARG+2
-	sta ARG+3
-	sta ARG+4
-	sta ARG+5
+	#stad 2
+	#stad 3
+	#stad 4
+	#stad 5
 	rts
 
 ; A = the low byte of the texture address, X = its high byte, Y = the id.
 uploadTex
-	sta ARG+1
-	stx ARG+2
 	sty ID_LO
+	ldy #0
+	sty ID_HI
+	ldy #SPACE_C64			; ARG0 first: the stream is in order
+	#argsync 0
+	#styd 0
+	#stad 1
+	#stxd 2
 	lda #0
-	sta ID_HI
-	sta ARG+3
-	lda #SPACE_C64
-	sta ARG+0
+	#stad 3
 	#argw 4, TEXLEN
 	#argb 6, TEXSH
 	#argb 7, TEXSH
 	lda #OP_UPLOAD_TEXTURE
 	jmp cmd1
+	#argsync 0
 
 ; A = an ERRCODE, returned unchanged. Counts the start-up commands and
 ; remembers the FIRST one that failed, by its number from 1 and its code.
@@ -2982,7 +3035,7 @@ ssBad
 ; firmware's state really is stale" (missed). GET_HEALTH bytes 64-71 split
 ; the second one on the firmware side:
 ;
-;   DISP FW short of DISP C64 by MISSED     the CMD_LO writes were lost and
+;   DISP FW short of DISP C64 by MISSED     the FIRE writes were lost and
 ;                                           those commands never ran
 ;   DISP FW matches, SEQREP equals MISSED   the commands all ran; it was the
 ;                                           SEQ writes that were lost
@@ -3016,11 +3069,11 @@ setDmaWin
 	sta dwTry
 dwAgain
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	#argw 0, hbuf
 	#argw 2, 132
 	lda #OP_SET_DMA_WINDOW
-	sta CMD_LO
+	#fireop
 	lda RESULT
 	cmp #DMAWIN_CK
 	beq dwOk
@@ -3032,7 +3085,7 @@ dwOk	rts
 ; GET_HEALTH, verified and retried.
 ;
 ; The run of 2026-09-09 came back with every firmware-side column reading
-; 0000 and healthErr 00: the closing GET_HEALTH's CMD_LO write was one of
+; 0000 and healthErr 00: the closing GET_HEALTH's FIRE write was one of
 ; the ~1-in-250 that are lost, so hbuf still held the START snapshot and
 ; every difference on the screen came out zero. A whole bench run's
 ; firmware side, thrown away by a single unverified write -- which is the
@@ -3058,21 +3111,21 @@ dhAgain
 	bpl -
 
 	lda #0
-	sta CMD_HI			; GET_HEALTH is class 0; the frame loop
-					; leaves CMD_HI on 1
-	sta ARG+0			; GPU64_SPACE_C64
+	sta CLASS			; GET_HEALTH is class 0; the frame loop
+					; leaves CLASS on 1
+	#stad 0			; GPU64_SPACE_C64
 	lda #<hbuf
-	sta ARG+1
+	#stad 1
 	lda #>hbuf
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	lda #132			; 132, not 128: the four extra bytes are
-	sta ARG+4			; the trailer that makes the block
+	#stad 4			; the trailer that makes the block
 	lda #0				; self-verifying
-	sta ARG+5
+	#stad 5
 	lda #OP_GET_HEALTH
-	sta CMD_LO
+	#fireop
 	lda ERRCODE
 	sta healthErr
 	beq +
@@ -3290,7 +3343,7 @@ showChr
 ; is exactly zero, and the sign says which way it went:
 ;
 ;   -NNNN  commands this program sent that the firmware never dispatched --
-;          the CMD_LO write was not sampled. Every run 7 through 9.
+;          the FIRE write was not sampled. Every run 7 through 9.
 ;   +NNNN  commands the firmware dispatched that this program never sent.
 ;
 ; Printed as a sign and four digits because the 2026-09-10 run 10 photograph
@@ -3400,15 +3453,18 @@ reviveCamera
 +	#id16 CAM_ID
 	lda #OP_SET_ACTIVE_CAMERA
 	jsr cmd1
+	#argsync 0
 	cmp #0
 	beq rcOut
 
 	#id16 CAM_ID
 	lda #OP_CREATE_CAMERA
 	jsr cmd1
+	#argsync 0
 	#id16 CAM_ID
 	lda #OP_SET_ACTIVE_CAMERA
 	jsr cmd1
+	#argsync 0
 
 	; The camera is back at the origin looking down -Z. Force the next
 	; sendCamera to re-send the whole transform rather than skip it as
@@ -3438,6 +3494,7 @@ sendStop
 ssTry
 	; The key byte. Inside the retry loop and not before it: ARG15's write
 	; is as droppable as any other, and a lost key comes back as $04.
+	#argat 15
 	#argb ARG_KEY, KEY
 	lda #OP_LOOP_STOP
 	jsr cmdSeq1
@@ -3484,6 +3541,7 @@ psToA
 	; phase B wearing phase A's label, and the pooled totals quietly stop
 	; meaning anything -- so it goes out sequence-checked and a failure is
 	; counted where the screen can show it.
+	#argsync 0			; reached with the stream at ARG0
 	#argb 0, 0
 	lda #OP_LOOP_START
 	jsr cmdSeq1
@@ -4041,7 +4099,7 @@ showBus
 	; Row 21: dispatches, firmware then C64, then WHY the run was being
 	; refused. The DEFER/FIRED pair that used to sit here was retired on
 	; 2026-09-10: dispatchDeferred counts only the read-modify-write path
-	; on CMD_LO, every write in this program is a plain sta, so the pair
+	; on FIRE, every write in this program is a plain sta, so the pair
 	; could never read anything but 0000 0000 and it did not.
 	;
 	; What replaced it answers the question those zeros could not. With
@@ -4118,10 +4176,10 @@ showBus
 	; for until finish. The firmware publishes the sequence number that
 	; dispatch was acting on and the one before it (GET_HEALTH 93/94), and
 	; their difference splits the two mechanisms that can put a $07 in
-	; CMD_LO:
+	; FIRE:
 	;
 	;   00 PHANTOM   no command arrived at all. The SEQ write did not
-	;                happen, so CMD_LO was written by something that was
+	;                happen, so FIRE was written by something that was
 	;                not this program -- a duplicated or phantom write.
 	;                Refusing a command whose SEQ has not advanced would
 	;                then close the whole class, and csDispatch already
@@ -4422,6 +4480,8 @@ smTmp	.byte 0
 refreshCt .byte 0		; frames until the next ring entry goes out
 refreshIx .byte 0		; which entry that is, x2
 flashPosSave .fill 12, 0	; the flash's last staged SET_POSITION block
+posStaged .fill 12, 0	; what put1616/argEye last streamed, by ARG slot:
+			; the port is write-only, so this is the only copy
 dwTry	.byte 0			; SET_DMA_WINDOW attempts left
 ftTmp	.byte 0
 

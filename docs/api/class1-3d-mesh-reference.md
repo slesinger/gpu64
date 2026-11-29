@@ -1,6 +1,6 @@
 # Class 1 — 3D mesh reference
 
-This is what a byte means for `CMD_HI = 1`, gpu64's retained/immediate-mode
+This is what a byte means for `CLASS = 1`, gpu64's retained/immediate-mode
 3D mesh pipeline: textured, perspective-correct triangles, flat-lit per face,
 over a real z-buffer. **This is gpu64's general-purpose 3D layer — the
 "OpenGL for the C64" one** — not a pipeline scoped to any one game genre;
@@ -80,8 +80,10 @@ lifecycle" below for the full protocol.
 
 ## Opcode table
 
-`CMD_HI = 1`. `ARG` offsets are relative to `ARG0` ($DF56), exactly as in
-class 0, and every opcode reads exactly the byte count in its row.
+`CLASS = 1`. `ARGn` is the byte's position in the
+[argument stream](overview.md#the-argument-stream), exactly as in class 0,
+and every opcode reads exactly the byte count in its row — all of which
+must arrive through `DATA`, or the command is refused with `ARG_COUNT`.
 
 ### System and loop — $00-$0F
 
@@ -105,12 +107,14 @@ class 0, and every opcode reads exactly the byte count in its row.
 | $10 | `UPLOAD_MESH` | 12 | `ARG0-5` vertex blob descriptor, `ARG6-11` face blob descriptor | Uploads into resource RAM under the staged `ID`. Re-upload to a live ID replaces it in place — see Resource lifecycle below. `RESULT` = face count. |
 | $11 | `UPLOAD_TEXTURE` | 8 | `ARG0-5` blob descriptor, `ARG6` w shift, `ARG7` h shift | Dimensions are `1 << shift`, 3..8 (8 to 256 px, power of two). `len` must equal `w*h`; anything else is `BAD_ARGS`. |
 | $12 | `FREE_RESOURCE` | 0 | `ARG15` = `$A5` | Frees the staged `ID`'s table slot. Keyed — see "The key byte"; `BAD_ARGS` without it, and nothing is freed. In phase 1 this does not reclaim arena bytes — see Resource lifecycle. |
-| $13 | `LOAD_LEVEL` | 6 | `ARG0-1` mesh ID base, `ARG2-3` node ID base, `ARG4-5` camera ID, `ARG15` = `$A5` | Begins building a whole level out of the REU image selected in the RAD menu. Clears the resource table and the scene first, so it is keyed — see "The key byte". Does no building itself: call `LEVEL_STEP` until it says done. `BUSY` while the loop is running. See "Loading a level" below. |
+| $13 | `LOAD_LEVEL` | 6 | `ARG0-1` mesh ID base, `ARG2-3` node ID base, `ARG4-5` camera ID, `ARG15` = `$A5` | Begins building a whole level out of the pack `LOAD_PACK` loaded. Clears the resource table and the scene first, so it is keyed — see "The key byte". Does no building itself: call `LEVEL_STEP` until it says done. `BUSY` while the loop is running. See "Loading a level" below. |
 | $14 | `LEVEL_STEP` | 0 | — | Builds the next slice of the level begun by `LOAD_LEVEL`. `RESULT` = percent complete 0..99, or `$FF` when the level is fully built — and once done it stays `$FF`, so a lost `RESULT` read can simply step again. `BAD_ARGS` if no load is in progress. If a slice fails, the error is whatever that item's build returned (`OUT_OF_MEMORY`, `BAD_ARGS`, …) and `RESULT` carries the **low byte of the failing item's index**; the load is abandoned. `BUSY` while the loop is running. |
 | $15 | `CLIP_MOVE` | 6 | `ARG0-5` descriptor of a 56-byte block in C64 RAM or REU | Asks where a move actually ends: you send a position and the displacement you want, and gpu64 traces it against the level's Quake clip hulls and answers with the position you end up in. Everything travels in the block, checksummed both ways — see "Walking in a level". `BAD_ARGS` if `len < 56`, if no level is loaded, if the block's magic or checksum is wrong, or if the hull or model is not one this level has. **Not** keyed and **not** `BUSY` while the loop runs: it changes no gpu64 state, so it answers mid-frame. |
 | $16 | `LEVEL_ENT` | 6 | `ARG0-5` descriptor of a 96-byte block in C64 RAM or REU | Hands back one entity of the loaded level — where it is, what kind of thing it is, which scene nodes draw it, and how far it travels if it is a door. Same block discipline as `CLIP_MOVE`: input bytes 0-3, output 16-95, magic and checksum both ways. `RESULT` = the entity's `kind`. `BAD_ARGS` if `len < 96`, if no level is loaded, or if the block's magic or checksum is wrong; `OUT_OF_RANGE` past the last entity. Also not keyed and not `BUSY` while the loop runs. |
 | $17 | `LEVEL_PALETTE` | 0 | — | Puts the loaded level's palette back. Compares the live palette with the level file's and rewrites only the entries that differ; if any did, pushes the palette to the display and rebuilds the colormap. `RESULT` = entries repaired, saturated at 255 — 0 is the normal answer and costs nothing but the compare. For a refresh ring: the level's palette is the one piece of state your program never held a copy of. `BAD_ARGS` until a level load has finished. Not keyed; fine while the loop runs. |
-| $1A | `LEVEL_PICTURE` | 6 | `ARG0` picture index, `ARG1-2` x, `ARG3-4` y (signed, clipped), `ARG5` flags: bit 0 = keyed (index 255 is transparent), bit 1 = install the level file's palette first; other bits must be 0 | Draws one of the level file's 2D pictures (title, menu and intermission art — see "Pictures" below) onto the **class 0 draw page**; `PAGE_FLIP` shows it. Reads level slot 0 of the REU image, so it works **before** `LOAD_LEVEL`, which is what a title screen needs. `BAD_ARGS` for an index past the table, bad flag bits, or an REU image that is not a level pack — which is also how a program checks that the player selected its image. `BUSY` while the loop is running — the loop owns the pages — which also makes a phantom one harmless mid-game. Not keyed. |
+| $18 | `LOAD_PACK` | 12 | `ARG0-11` file name (8.3, zero padded), `ARG15` = `$A5` | Reads your data file into gpu64's REU space, one slice per call: on an original C64, the file of that name **next to the `.prg` the RAD menu started**; on a C64 Ultimate, the copy `PACK_CACHE` made on gpu64's card. `RESULT` 0-99 is percent done: call again with the same name. `RESULT` = `$FF` means the file is in and, if it is a level pack, its levels are in the slots. A repeat call after `$FF` answers `$FF` again without reloading while the data is intact. `BAD_ARGS` for a bad name (letters, digits, `_`, `-`, one dot, at most 8.3) or a missing, empty, unreadable or over-size file. Keyed — it overwrites REU space. `BUSY` while the loop is running. See "Loading your data file" below; `sdk/gpu64_pack.inc` has the whole loop. |
+| $19 | `PACK_CACHE` | 10 | `ARG0` sub-op, `ARG1-6` blob descriptor, `ARG7-9` 24-bit offset, `ARG15` = `$DA` (checked, see "The check byte" under Frame lifecycle) | C64 Ultimate only: copies the data file the player loaded into the C64U's REU onto gpu64's SD card, once. Sub-ops: 0 `QUERY` (`RESULT` 1 = original C64, nothing to do; 2 = C64 Ultimate), 1 `LOOKUP` (blob = 20 bytes: name[12], then the stamp's size and hash, u32 each, or size `$FFFFFFFF` for "any copy of this name"; `RESULT` 1 `HIT`, 2 `MISS`, 3 `NONE`), 2 `RECEIVE` (blob = one piece of the file in C64 RAM, at file offset `ARG7-9`), 3 `COMMIT` (writes the received file, `RESULT` 0-99 percent, `$FF` done; `BAD_ARGS`, and the copy starts over, when the received file's stamp or hash does not match the `LOOKUP`). Refused without the check. `BUSY` while the loop is running. You do not call it yourself: `gpuLoadPack` does. See "On a C64 Ultimate" below. |
+| $1A | `LEVEL_PICTURE` | 6 | `ARG0` picture index, `ARG1-2` x, `ARG3-4` y (signed, clipped), `ARG5` flags: bit 0 = keyed (index 255 is transparent), bit 1 = install the level file's palette first; other bits must be 0 | Draws one of the level file's 2D pictures (title, menu and intermission art — see "Pictures" below) onto the **class 0 draw page**; `PAGE_FLIP` shows it. Reads level slot 0 of the loaded pack, so it works **before** `LOAD_LEVEL`, which is what a title screen needs. `BAD_ARGS` for an index past the table, bad flag bits, or a loaded file that is not a level pack. `BUSY` while the loop is running — the loop owns the pages — which also makes a phantom one harmless mid-game. Not keyed. |
 | $1C | `LEVEL_NODE` | 1 | `ARG0` bit 0 = also restore the position; other bits must be 0 | Puts one level node back the way `LEVEL_STEP` built it: an object, instancing the level's own mesh, visible, scale 1.0, no rotation — and, with bit 0, at the level file's position. Leave bit 0 clear for a node you move yourself (a door). Staged `ID` = the node id. `RESULT` bit 0 = the node itself was wrong, bit 1 = its position was; 0 is the normal answer. `BAD_ID` past the level's last node, which is also how a program finds where the run ends; `BAD_ARGS` until a level load has finished. If the node had become the active camera, it is not one any more. Not keyed; fine while the loop runs. |
 
 ### Scene nodes — $20-$2F
@@ -309,8 +313,8 @@ to cancel a frame in flight — but nothing further reads its result once the
 loop is stopped. `SCENE_RESET` also stops the loop (and drops the shadow
 copy) as part of destroying every node, and takes the same key.
 
-**The key byte.** Four opcodes are *destructive* — they throw away something
-the firmware cannot reconstruct — and all four demand `ARG15` = `$A5` on the
+**The key byte.** These opcodes are *destructive* — they throw away something
+the firmware cannot reconstruct — and all of them demand `ARG15` = `$A5` on the
 same dispatch, answering `BAD_ARGS` and changing nothing without it:
 
 | Opcode | What an unwanted one destroys |
@@ -319,9 +323,11 @@ same dispatch, answering `BAD_ARGS` and changing nothing without it:
 | `$07 LOOP_STOP` | the loop, i.e. the picture |
 | `$22 DESTROY_NODE` | one node — and if it is the active camera, the ability to render at all |
 | `$12 FREE_RESOURCE` | an uploaded mesh or texture |
+| `$13 LOAD_LEVEL` | the resource table and the scene |
+| `$18 LOAD_PACK` | gpu64's REU space, including a loaded level pack |
 
 This is not ceremony. Register writes from the C64 are occasionally
-mis-sampled, and a corrupted `CMD_LO` is the one way an opcode your program
+mis-sampled, and a corrupted `FIRE` is the one way an opcode your program
 never sent can reach the firmware. It has happened twice at the bench, both
 on 2026-09-10: a `$07` nobody sent ended one session, and in the next run
 the live scene's active camera disappeared and every `LOOP_START` after it
@@ -330,15 +336,21 @@ byte means a single bad sample can no longer do either.
 
 The key is **one-shot**. Every dispatch of every class reads `ARG15` and
 immediately clears it, so it authorises exactly the command it was written
-for; the next command starts with it at `$00` again. Write it as part of
-staging the arguments, in the same place you write `ARG0`:
+for; the next command starts with it at `$00` again. Write it last, after
+the command's own arguments: move the stream to slot 15 with `PTR`, then
+write the key to `DATA`:
 
 ```asm
+        lda #15
+        sta PTR                 ; $DFDC -- the stream to ARG15
         lda #$a5
-        sta $df65               ; ARG15 -- the key
+        sta DATA                ; $DFD9 -- ARG15, the key
         lda #$07                ; LOOP_STOP
-        sta $df51               ; CMD_LO -- and it is spent here
+        sta FIRE                ; $DFDB -- and it is spent here
 ```
+
+The key costs two writes, not one, because `ARG15` is a gap after the
+command's own bytes. The SDK's `#argat 15` emits the `PTR` write.
 
 `ARG15` is read by no opcode for anything else, which is what makes it the
 right register: `ARG0` is not, because the per-frame node stream writes it
@@ -356,33 +368,47 @@ own check, and the firmware refuses it if its bytes did not arrive as sent.
 Write `ARG15` = `$D0 | n` and `ARG14` = the XOR of:
 
 - that `ARG15` byte,
-- `CMD_HI`, `CMD_LO`, `ID_LO` and `ID_HI`,
+- `CLASS`, `FIRE`, `ID_LO` and `ID_HI`,
 - `ARG0` to `ARG(n-1)`.
 
-`n` is how many argument bytes the command writes, `0` to `14`. It is part
-of the key because arguments the command does not write still hold the
-previous command's bytes, and your program cannot vouch for those. If the
-sum does not match, the command is refused with `BAD_ARGS` before any class
-sees it: nothing executes. A flipped `CMD_LO` or `CMD_HI` is refused too,
-because both are in the sum.
+`n` is how many argument bytes the command writes: the opcode's byte count
+from the table, `0` to `13`. It is part of the key so that the check covers
+exactly the bytes your program sent. If the sum does not match, the command
+is refused with `BAD_ARGS` before any class sees it: nothing executes. A
+flipped `FIRE` or `CLASS` is refused too, because both are in the sum.
+
+Send the check and then the key **straight after the arguments**, as two
+more `DATA` writes. gpu64 recognises a stream that ends in `$D0 | n` after
+exactly `n` argument bytes and moves the pair to `ARG14`/`ARG15` itself, so
+a checked command costs two writes, not three. If one byte of such a stream
+is lost, it is refused with `ARG_COUNT`. Writing `PTR` = 14 first and then
+the pair also works, at the cost of one more write.
 
 ```asm
         ; SET_POSITION ($30) on node $0001, 12 argument bytes in pos
         lda #$d0 | 12
         sta key
-        eor #1                  ; CMD_HI
-        eor #$30                ; CMD_LO
+        eor #1                  ; CLASS
+        eor #$30                ; FIRE
         eor #$01                ; ID_LO
         eor #$00                ; ID_HI
         ldx #11
 -       eor pos,x
         dex
         bpl -
-        sta $df64               ; ARG14 -- the check
+        sta check
+        ldx #0                  ; ARG0-11: the position itself
+-       lda pos,x
+        sta DATA
+        inx
+        cpx #12
+        bne -
+        lda check
+        sta DATA                ; then the check ...
         lda key
-        sta $df65               ; ARG15 -- spent by this dispatch
+        sta DATA                ; ... and the key: gpu64 moves both to ARG14/15
         lda #$30
-        sta $df51               ; CMD_LO
+        sta FIRE
 ```
 
 Why it exists: writing every byte twice defeats a write the bus loses, but
@@ -393,7 +419,8 @@ it. That is the see-through flicker the E1M1 game showed at the bench. A
 command that is **absolute** (a position, an orientation, a node repair) can
 simply be sent again on `BAD_ARGS`, so put the check on those and retry a few
 times. `SCENE_COMMIT` has no `ID` or arguments, so write `ID_LO` = `ID_HI` =
-`0` and its check is the constant `$D0 ^ 1 ^ $08` = `$D9`.
+`0` and its check is the constant `$D0 ^ 1 ^ $08` = `$D9`: its whole stream
+is `$D9`, `$D0`.
 
 The check shares the one-shot `ARG15` with the destructive key, so a single
 command carries one or the other, never both. A command without it runs
@@ -403,8 +430,11 @@ being lost or flipped out of the `$D0` range: the command then runs
 unchecked.
 
 **Strict mode: checking once means checking always.** The bus can also
-deliver a `CMD_LO` write your program never made, and that phantom runs on
-whatever the argument registers still hold from the previous command. At the
+deliver a `FIRE` write your program never made. Most phantoms are refused
+with `ARG_COUNT`, because `FIRE` empties the argument stream and a phantom
+arrives with nothing in it. A phantom that lands in the middle of your
+program's own staging does not: it finds the bytes you were writing for
+the next command. At the
 bench a phantom `SET_PERSPECTIVE` ran on a `SET_POSITION`'s coordinates:
 the field of view jumped, and near a certain spot the near plane landed tens
 of units out and whole frames went black. A phantom never carries a check, so
@@ -491,7 +521,9 @@ exists so that "retained is cheaper on the bus" is a measurement rather
 than an argument.
 
 The figures below come from `tools/prgsim`, which counts every dispatch and
-every write into the `$DF50-$DF68` window. They are **marginal** per-frame
+every write into gpu64's register window (these figures predate the
+2026-11-17 compact port; the counts are unchanged by it, since a command
+still costs one write per argument byte). They are **marginal** per-frame
 costs — a 400-frame run subtracted from an 800-frame one — so one-time
 start-up traffic is out of them. That start-up is smaller than it sounds:
 about 60 dispatches and 570 register writes for class 1 (against class 2's
@@ -688,15 +720,102 @@ size is `BAD_ARGS`.
   work around. Use `ARENA_STATUS` ($09) to watch the free space if your
   program uploads/re-uploads a lot in one session.
 
-## Loading a level from the REU image
+## Loading your data file: LOAD_PACK
 
 A level is far too large to upload through the register window — E1M1 is
 620 KB of textures, meshes and world nodes — and it does not have to be.
-Your game ships as a pair: the `.prg` and a `.reu` image holding a **level
-pack** (one or more `.g64lev` files). The player selects the `.reu` as the
-REU image in the RAD menu, then runs the `.prg`, and two opcodes turn a
-level of that pack into a live scene. gpu64 reads levels and pictures from
-nowhere else: there is nothing on the Pi's card for you to install.
+Your game ships as a pair: the `.prg` and a data file (`.reu`) holding a
+**level pack** (one or more `.g64lev` files) and anything else you want in
+gpu64's REU space. The player keeps the data file **next to the program,
+under the same name**: `mygame.prg` + `mygame.reu` on the RAD card,
+`mygame.d64` + `mygame.reu` on a C64 Ultimate's SD card or USB stick. Your
+program names it with `gpuLoadPack` at start-up and it is read in. The
+player never selects anything; the RAD menu does not even list a `.reu` that
+has a `.prg` beside it.
+
+```
+        jsr gpuLoadPack             ; sdk/gpu64_pack.inc
+        .text "MYGAME.REU"
+        .byte 0
+        bcs nodata                  ; A = ERRCODE: tell the player where the file goes
+```
+
+`gpuLoadPack` calls `LOAD_PACK` until it answers `$FF` twice in a row (a
+missed register read also returns `$FF`), retries what the bus can lose,
+stops a scene loop an earlier program left running (`LOAD_PACK` is `BUSY`
+while it runs), and calls a hook you can point at a progress display after every slice. A
+14 MB pack takes about 28 calls. Load the pack once, before `LOAD_LEVEL` or
+`LEVEL_PICTURE`. Calling it again later with the same name is cheap: it
+answers `$FF` straight away while the data is intact.
+
+The file name is up to 8.3 characters (letters, digits, `_`, `-`), and the
+file may be at most 16 MB. A file that is not a level pack still loads; it
+just fills no level slots.
+
+`gpuLoadPack` answers with the carry clear when the data is in. With the
+carry set, `A` says why:
+
+| `A` | Meaning | Tell the player |
+|---|---|---|
+| an `ERRCODE` from `LOAD_PACK` | Original C64: no data file next to the program (or gpu64 is not answering) | "PUT MYGAME.REU NEXT TO THE GAME" |
+| `GPU_PACK_NOT_IN_REU` ($F2) | C64 Ultimate: gpu64 has no copy yet and the C64U's REU does not hold the file (or it does, but it arrived damaged twice) | "C64U: LOAD MYGAME.REU INTO THE REU" |
+| `GPU_PACK_NO_REU` ($F3) | C64 Ultimate: gpu64 has no copy yet and the C64U's REU is off | "C64U: TURN ON ITS REU, 16 MB" |
+
+### Progress display
+
+Point `gpuPackHook` at a routine before the call. It runs after every step
+with `A` = percent (0-99) and `X` = what is happening:
+`GPU_PACK_LOADING` (0) reading the data into gpu64's REU space,
+`GPU_PACK_COPYING` (1) copying it from the C64 Ultimate onto gpu64's card,
+`GPU_PACK_SAVING` (2) writing that copy to the card. The hook may use any
+register and the SDK's scratch zero page; it must not touch
+`GPU_PACK_STAGE`.
+
+### On a C64 Ultimate
+
+gpu64 cannot read the C64 Ultimate's SD card or USB stick. So the first
+time, the player loads the `.reu` into the C64U's own REU (in the C64U's
+file browser) and then starts the game from its `.d64`. `gpuLoadPack` asks
+gpu64 which machine it is on, reads the file's **stamp** out of the C64U's
+REU, and asks gpu64 whether it already has that file (`PACK_CACHE`, $19).
+If it has, the cached copy loads at once. If not (the first start, or a new
+version loaded into the REU), the C64 passes the file through C64 RAM to
+gpu64 piece by piece, gpu64 checks it against the stamp's hash and saves it
+on its own card. Quake's 14 MB take about a minute; every later start is
+immediate, whatever the REU holds by then. On an original C64 none of this
+runs.
+
+What this needs on the C64U (its settings menu, or `c64u-gpu64.json`): the
+REU on and **16 MB** (at least as large as the file).
+
+**The stamp.** A data file for a C64U must carry one: 32 bytes at file
+offset `$0F00`, which a level pack leaves free.
+
+| Offset | Size | Contents |
+|---|---|---|
+| +0 | 4 | `G64N` |
+| +4 | 12 | the file name, 8.3, capitals, zero padded: what you pass to `gpuLoadPack` |
+| +16 | 4 | file size, little-endian |
+| +20 | 4 | FNV-1a 32 of the whole file with these 32 bytes zeroed, little-endian |
+| +24 | 8 | zero |
+
+`tools/pack_levels.py` stamps every pack it builds. For any other data
+file, run `tools/pack_levels.py --stamp MYGAME.REU` as the last step of
+your build, after every other change to the file: the name comes from
+the file's own name, and the hash covers every byte. Bytes `$0F00`-`$0F1F`
+must be free (zero) for this; the tool refuses otherwise.
+
+The copy uses 4 KB of RAM at `GPU_PACK_STAGE` (default `$E000`, under the
+KERNAL ROM, with the ROM banked out only while it runs). Set
+`GPU_PACK_STAGE = $xx00` before the `.include` to move it; it must be free
+when you call `gpuLoadPack`, and you may reuse it afterwards. It also turns
+interrupts off during the copy and points the RAM NMI vector (`$FFFA`) at
+an `RTI`, so RESTORE cannot break it.
+
+## Loading a level
+
+Once the pack is in, two opcodes turn a level of it into a live scene.
+gpu64 reads levels and pictures from nowhere else.
 
 ```
         ; --- begin ---
@@ -722,14 +841,11 @@ so the C64 is halted for a normal command's worth of time and not for the
 whole multi-second build; `RESULT` is there so you can show a loading bar
 while it happens.
 
-Four things the split implies:
+What the split implies:
 
-- **The pack is checked when the REU image is loaded, not at `LOAD_LEVEL`.**
-  If the image is not a valid level pack, `LOAD_LEVEL` answers `BAD_ARGS` —
-  and the Pi's log says why the pack was refused. If the player selected
-  another game's image, the slots hold that game's levels: check that the
-  image is yours (a `LEVEL_PICTURE` of a picture only your pack has, or your
-  own marker in REU memory) before relying on it.
+- **The pack is checked by `LOAD_PACK`, not at `LOAD_LEVEL`.**
+  If the file is not a valid level pack, `LOAD_LEVEL` answers `BAD_ARGS` —
+  and the Pi's log says why the pack was refused.
 - **`LOAD_LEVEL` resets the arena, the resource table and the scene**, so a
   second level in one session does not leak the first one's 20-odd MB. It does
   **not** touch your viewport, field of view or clip planes: set those up
@@ -757,12 +873,14 @@ arguments, it loads slot 0. A slot with no level answers `BAD_ARGS`.
         lda #1^$5a  : sta ARG+7     ; ...confirmed
 ```
 
-The slots come from the pack, up to 8 levels. Build the REU image with
+The slots come from the pack, up to 8 levels. Build the pack file with
 `tools/pack_levels.py game.reu E1M1=e1m1.g64lev E1M2=e1m2.g64lev`; the
-levels become slots 0, 1, … in the order you list them. RAD sizes the REU
-from the file. The Pi uses each level directly from REU memory, so **your
-program must not DMA into that part of the REU** — the rest of the REU,
-past the pack, is yours.
+levels become slots 0, 1, … in the order you list them. The Pi uses each
+level directly from its REU space. On an original C64 that is also the
+C64's REU, so **your program must not DMA into the part the pack occupies**;
+the rest, past the pack, is yours. On a C64 Ultimate the C64's REU is the
+C64U's own and gpu64's REU space is separate, so a descriptor with
+`space` = 1 always means gpu64's copy — the loaded file — on both machines.
 
 If a pack fails its checksums, none of it is used and every slot is empty.
 The Pi's log lists every slot, or says why the pack was refused.
@@ -785,7 +903,7 @@ is asked of you. What it covers:
 
 A level file can also carry 2D pictures: the art for a title screen, a menu
 and an intermission. A 320x200 background is 64 KB, which is more than a C64
-has to send it from, so the pictures travel in the REU image with the level,
+has to send it from, so the pictures travel in the pack file with the level,
 and `LEVEL_PICTURE` ($1A) draws one by index onto the class 0 draw page.
 
 ```
@@ -1275,11 +1393,11 @@ far out as the closest thing the camera will ever actually get to.
 
 ## Register additions
 
-Class 1 adds one readable byte beyond the class 0 register set:
+Class 1 gives a meaning to one readable byte of the class 0 register set:
 
 | Address | Name | Dir | Purpose |
 |---|---|---|---|
-| $DF66 | `RESULT` | R | Low byte of the last command's result — page number from `SCENE_COMMIT`, triangle count from `DRAW_MESH`/`DRAW_NODE`, face count from `UPLOAD_MESH`. Meaning is per-opcode; undefined for opcodes that define none. `CREATE_OBJECT`/`CREATE_CAMERA` don't allocate an ID and so don't set `RESULT` — node IDs are chosen by the C64 side, same as resource IDs. As of stage 15b, `DRAW_MESH`/`DRAW_NODE`'s `RESULT` is deferred — see "Deferred RESULT" above for when it actually becomes valid. |
+| $DFD9 | `RESULT` | R | Low byte of the last command's result — page number from `SCENE_COMMIT`, triangle count from `DRAW_MESH`/`DRAW_NODE`, face count from `UPLOAD_MESH`. Meaning is per-opcode; undefined for opcodes that define none. `CREATE_OBJECT`/`CREATE_CAMERA` don't allocate an ID and so don't set `RESULT` — node IDs are chosen by the C64 side, same as resource IDs. As of stage 15b, `DRAW_MESH`/`DRAW_NODE`'s `RESULT` is deferred — see "Deferred RESULT" above for when it actually becomes valid. |
 
 and one `STATUS` bit:
 

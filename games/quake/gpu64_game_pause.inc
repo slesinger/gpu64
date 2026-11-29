@@ -61,11 +61,11 @@ pauseCheck
 pauseMenu
 	jsr sfxOff
 	lda #1
-	sta CMD_HI
+	sta CLASS
 	ldx #8
 pmStop
-	lda #KEY_DESTRUCTIVE
-	sta ARG+15
+	jsr keyDestr			; ARG15 = KEY_DESTRUCTIVE
+	#argsync 16
 	lda #OP_LOOP_STOP
 	jsr cmdSeq1
 	lda seqMiss
@@ -74,7 +74,7 @@ pmStop
 	bne pmStop
 pmStopped
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	jsr pmSave
 
 	lda #0
@@ -149,9 +149,11 @@ pmResume
 	lda #$80			; <- latched until it is seen up
 	sta pmHold
 	lda #0
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	lda #OP_LOOP_START
 	jsr cmd1
+	#argsync 0
 	jsr clkNow			; the pause was not a frame
 	lda msNow
 	sta msMark

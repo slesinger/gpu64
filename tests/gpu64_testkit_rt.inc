@@ -32,31 +32,31 @@
 ; A command write halts the C64 until the command finishes -- gpu64 holds
 ; the bus exactly the way an REU transfer does -- so there is no polling
 ; and no settling delay here, and none is needed. Staging ARG bytes and
-; firing CMD_LO back to back always works.
+; firing FIRE back to back always works.
 ; ----------------------------------------------------------------------
 
 ; A = opcode. Returns A = ERRCODE, flags set from it.
 cmd0
 	ldx #0
-	stx CMD_HI
-	sta CMD_LO
+	stx CLASS
+	sta FIRE
 	lda ERRCODE
 	rts
 
 cmd1
 	ldx #1
-	stx CMD_HI
-	sta CMD_LO
+	stx CLASS
+	sta FIRE
 	lda ERRCODE
 	rts
 
-; Class 2, the raster layer. Same three writes -- CMD_HI is sticky, so a
+; Class 2, the raster layer. Same three writes -- CLASS is sticky, so a
 ; program that stays in one class only pays for it once; this sets it every
 ; time so a test can interleave classes without bookkeeping.
 cmd2
 	ldx #2
-	stx CMD_HI
-	sta CMD_LO
+	stx CLASS
+	sta FIRE
 	lda ERRCODE
 	rts
 
@@ -657,9 +657,9 @@ kiCls
 	sta failCnt
 	sta accFail
 	sta failCode
-	; Class 0 is the reset default, but a previous run may have left CMD_HI
+	; Class 0 is the reset default, but a previous run may have left CLASS
 	; elsewhere -- it is sticky and survives a RUN/STOP.
-	sta CMD_HI
+	sta CLASS
 	rts
 
 kitFinish
@@ -701,7 +701,7 @@ kfWait
 	bne kfWait
 	jsr $e544			; clear screen
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	rts
 
 ; A/Y = string, appended at (DST). DST advances past what it wrote, so a

@@ -198,9 +198,9 @@ drawBar
 	sta barX
 barOk
 	lda barX
-	sta ARG+0
+	#stad 0
 	lda #0
-	sta ARG+1			; x
+	#stad 1			; x
 	#argw 2, 0			; y
 	#argw 4, BAR_W
 	#argw 6, 200
@@ -274,17 +274,17 @@ addX
 
 drawBall
 	lda ballXL,x
-	sta ARG+0
+	#stad 0
 	lda ballXH,x
-	sta ARG+1
+	#stad 1
 	lda ballY,x
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	#argw 4, SIZE
 	#argw 6, SIZE
 	lda ballCol,x
-	sta ARG+8
+	#stad 8
 	#cmd OP_RECT_FILL
 	rts
 

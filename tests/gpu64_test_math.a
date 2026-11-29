@@ -132,7 +132,7 @@ start
 	#argb 0, 4
 	#argcd 1, SPACE_C64, MC
 	lda #OP_MAT_IDENTITY
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "IDENTITY"
 
@@ -160,7 +160,7 @@ start
 	#argcd 7, SPACE_C64, vec4
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_MAT_MUL
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "MUL VECTOR"
 
@@ -182,7 +182,7 @@ start
 	#argcd 7, SPACE_C64, mulB
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_MAT_MUL
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectw MC2+0, $0240			; 2*1 + 0.5*0.5 = 2.25
 	#expectw MC2+2, F4			; 2*2 + 0.5*0   = 4.0
@@ -204,7 +204,7 @@ start
 	#argcd 7, SPACE_C64, rowHalf
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_MAT_MUL
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectw MC2+0, FHALF			; 1.0 * 0.5 = 0.5
 	#expectw MC2+2, FQTR			; 1.0 * 0.25 = 0.25
@@ -219,7 +219,7 @@ start
 	#argcd 7, SPACE_C64, rowHalf
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_MAT_MUL
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectw MC2+0, FMHALF			; -1.0 * 0.5  = -0.5
 	#expectw MC2+2, FMQTR			; -1.0 * 0.25 = -0.25
@@ -235,7 +235,7 @@ start
 	#argcd 7, SPACE_C64, rowPos
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_MAT_MUL
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectw MC2+0, FM1
 	#useacc
@@ -253,7 +253,7 @@ start
 	#argcd 7, SPACE_C64, rowTwo
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_MAT_MUL
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectw MC2+0, FSATP			; 200.0 clamps, does not wrap
 	#useacc
@@ -267,7 +267,7 @@ start
 	#argcd 7, SPACE_C64, rowTwo
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_MAT_MUL
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectw MC2+0, FSATN
 	#useacc
@@ -284,7 +284,7 @@ start
 	#argcd 6, SPACE_C64, addB
 	#argcd 10, SPACE_C64, MC2
 	lda #OP_MAT_ADD
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectw MC2+0, $0180			; 1.0 + 0.5 = 1.5
 	#expectw MC2+2, F1			; 2.0 + -1.0 = 1.0
@@ -298,7 +298,7 @@ start
 	#argcd 6, SPACE_C64, addB
 	#argcd 10, SPACE_C64, MC2
 	lda #OP_MAT_SUB
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectw MC2+0, FHALF			; 1.0 - 0.5 = 0.5
 	#expectw MC2+2, F3			; 2.0 - -1.0 = 3.0
@@ -314,7 +314,7 @@ start
 	#argcd 6, SPACE_C64, satA
 	#argcd 10, SPACE_C64, MC2
 	lda #OP_MAT_ADD
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectw MC2+0, FSATP			; 127.0 + 127.0
 	#expectw MC2+2, FSATN			; -127.0 + -127.0
@@ -333,7 +333,7 @@ start
 	#argcd 6, SPACE_C64, MC2
 	#argw 10, F2
 	lda #OP_MAT_SCALE
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectw MC2+0, F2			; 1.0 * 2.0
 	#expectw MC2+2, F1			; 0.5 * 2.0
@@ -347,7 +347,7 @@ start
 	#argcd 6, SPACE_C64, MC2
 	#argw 10, F2
 	lda #OP_MAT_SCALE
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectw MC2+0, $fe00			; -1.0 * 2.0 = -2.0
 	#useacc
@@ -364,7 +364,7 @@ start
 	#argcd 2, SPACE_C64, trA
 	#argcd 6, SPACE_C64, MC2
 	lda #OP_MAT_TRANSPOSE
-	jsr cmd0
+	#kcmd0
 	#clracc
 	#expectw MC2+0, F1			; (0,0)
 	#expectw MC2+2, F4			; (0,1) was (1,0)
@@ -385,7 +385,7 @@ start
 	#argcd 1, SPACE_C64, invA
 	#argcd 5, SPACE_C64, MC2
 	lda #OP_MAT_INVERSE
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "INVERSE"
 
@@ -405,7 +405,7 @@ start
 	#argcd 1, SPACE_C64, singA
 	#argcd 5, SPACE_C64, MC2
 	lda #OP_MAT_INVERSE
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_SINGULAR
 	#check "SINGULAR"
 
@@ -421,7 +421,7 @@ start
 	#argcd 1, SPACE_C64, invA
 	#argcd 5, SPACE_C64, MC2
 	lda #OP_MAT_INVERSE
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "INVERSE N65"
 
@@ -436,7 +436,7 @@ start
 	#argcd 7, SPACE_C64, mulB
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_MAT_MUL
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "MUL M0"
 
@@ -447,7 +447,7 @@ start
 	#argcd 7, SPACE_C64, mulB
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_MAT_MUL
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "MUL K0"
 
@@ -457,14 +457,14 @@ start
 	#argcd 6, SPACE_C64, addB
 	#argcd 10, SPACE_C64, MC2
 	lda #OP_MAT_ADD
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "ADD N0"
 
 	#argb 0, 0
 	#argcd 1, SPACE_C64, MC2
 	lda #OP_MAT_IDENTITY
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "IDENTITY N0"
 
@@ -472,7 +472,7 @@ start
 	#argb 0, 255
 	#argcd 1, SPACE_C64, MC2
 	lda #OP_MAT_IDENTITY
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_OUT_OF_RANGE
 	#check "RESULT TOOBIG"
 
@@ -483,7 +483,7 @@ start
 	#argb 0, 16
 	#argcd 1, SPACE_C64, $ff00
 	lda #OP_MAT_IDENTITY
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_OUT_OF_RANGE
 	#check "RESULT OVERRUN"
 
@@ -494,7 +494,7 @@ start
 	#argcd 7, SPACE_C64, mulB
 	#argcd 11, SPACE_C64, MC2
 	lda #OP_MAT_MUL
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_OUT_OF_RANGE
 	#check "MUL BAD SPACE"
 
@@ -510,7 +510,7 @@ start
 	#argcd 6, SPACE_C64, MC2
 	#argw 10, F2
 	lda #OP_MAT_SCALE
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "REU OPERAND"
 

@@ -135,16 +135,7 @@
 ;      (at your option) any later version.
 ;
 
-CMD_HI   = $df50
-CMD_LO   = $df51
-STATUS   = $df52
-ERRCODE  = $df53
-ID_LO    = $df54
-ID_HI    = $df55
-ARG      = $df56
-RESULT   = $df66
-SEQ      = $df67
-SEQACK   = $df68
+	.include "gpu64_port.inc"	; the register port, $DFD8-$DFDE
 
 STATUS_FRAME_READY = $10
 
@@ -318,7 +309,7 @@ skipAnim
 	jsr removeTraps
 
 	lda #0
-	sta CMD_HI
+	sta CLASS
 
 	; Park the cursor below the report so BASIC's READY. and whatever the
 	; operator types next does not scroll the thing they came to read off
@@ -512,29 +503,29 @@ setStage
 ; ----------------------------------------------------------------------
 ; Command helpers.
 ;
-; Writing CMD_LO is what dispatches; CMD_HI is sticky and selects the class.
+; Writing FIRE is what dispatches; CLASS is sticky and selects the class.
 ; The C64 is DMA-halted for the whole dispatch, so there is nothing to poll
 ; and no handshake -- ERRCODE is valid on the very next instruction.
 ; ----------------------------------------------------------------------
 
 cmd0
 	ldx #0
-	stx CMD_HI
-	sta CMD_LO
+	stx CLASS
+	#fireop
 	lda ERRCODE
 	rts
 
 cmd1
 	ldx #1
-	stx CMD_HI
-	sta CMD_LO
+	stx CLASS
+	#fireop
 	lda ERRCODE
 	rts
 
 ; A = opcode. Same contract as cmd1, but also writes an incrementing SEQ
 ; before dispatch and checks SEQACK after dispatch -- detector-only, no
 ; retry (dev/reliability_protocol_design.md, "Recommended next step").
-; A mismatch means the SEQ write, an ARG write, or CMD_LO itself was not
+; A mismatch means the SEQ write, an ARG write, or FIRE itself was not
 ; sampled by reuUsingPolling() -- the pre-existing bus-reliability defect
 ; CLAUDE.md documents, not a new bug. Counted in missed/missed+1.
 cmdSeq1
@@ -549,7 +540,7 @@ cs1ok
 	lda seqCounter
 	sta SEQ
 	pla
-	jsr cmd1
+	#kcmd1
 	pha
 	lda SEQACK
 	cmp seqCounter
@@ -618,69 +609,74 @@ doSetup
 
 	; viewport 256x160, centred
 	lda #32
-	sta ARG+0
+	#stad 0
 	lda #0
-	sta ARG+1
+	#stad 1
 	lda #20
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	lda #<256
-	sta ARG+4
+	#stad 4
 	lda #>256
-	sta ARG+5
+	#stad 5
 	lda #<160
-	sta ARG+6
+	#stad 6
 	lda #>160
-	sta ARG+7
+	#stad 7
 	lda #OP_SET_VIEWPORT
 	jsr cmdSeq1
+	#argsync 0
 	jsr logSetup
 
 	; perspective: fov $2AAB (60 degrees), near 1.0, far 120.0 (8.8)
 	lda #$AB
-	sta ARG+0
+	#stad 0
 	lda #$2A
-	sta ARG+1
+	#stad 1
 	lda #$00
-	sta ARG+2
+	#stad 2
 	lda #$01
-	sta ARG+3
+	#stad 3
 	lda #$00
-	sta ARG+4
+	#stad 4
 	lda #$78
-	sta ARG+5
+	#stad 5
 	lda #OP_SET_PERSPECTIVE
 	jsr cmdSeq1
+	#argsync 0
 	jsr logSetup
 
 	; light: direction (-5, 7, -6) in 8.8, ambient 3 of 15
 	lda #<-1280
-	sta ARG+0
+	#stad 0
 	lda #>-1280
-	sta ARG+1
+	#stad 1
 	lda #<1792
-	sta ARG+2
+	#stad 2
 	lda #>1792
-	sta ARG+3
+	#stad 3
 	lda #<-1536
-	sta ARG+4
+	#stad 4
 	lda #>-1536
-	sta ARG+5
+	#stad 5
 	lda #3
-	sta ARG+6
+	#stad 6
 	lda #OP_SET_LIGHT
 	jsr cmdSeq1
+	#argsync 0
 	jsr logSetup
 
 	lda #0
-	sta ARG+0
+	#stad 0
 	lda #OP_SET_BACKGROUND
 	jsr cmdSeq1
+	#argsync 0
 	jsr logSetup
 
 	lda #OP_BUILD_COLORMAP
 	jsr cmdSeq1
+	#argsync 0
 	jsr logSetup
 
 	; texture
@@ -689,23 +685,24 @@ doSetup
 	lda #>TEX_ID
 	sta ID_HI
 	lda #0
-	sta ARG+0
+	#stad 0
 	lda #<TEXBUF
-	sta ARG+1
+	#stad 1
 	lda #>TEXBUF
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	lda #<4096
-	sta ARG+4
+	#stad 4
 	lda #>4096
-	sta ARG+5
+	#stad 5
 	lda #6
-	sta ARG+6
+	#stad 6
 	lda #6
-	sta ARG+7
+	#stad 7
 	lda #OP_UPLOAD_TEXTURE
 	jsr cmdSeq1
+	#argsync 0
 	jsr logSetup
 
 	; mesh -- the box, unchanged from gpu64_3d_cube.a
@@ -714,31 +711,32 @@ doSetup
 	lda #>MESH_ID
 	sta ID_HI
 	lda #0
-	sta ARG+0
+	#stad 0
 	lda #<vertBlob
-	sta ARG+1
+	#stad 1
 	lda #>vertBlob
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	lda #48
-	sta ARG+4
+	#stad 4
 	lda #0
-	sta ARG+5
+	#stad 5
 	lda #0
-	sta ARG+6
+	#stad 6
 	lda #<faceBlob
-	sta ARG+7
+	#stad 7
 	lda #>faceBlob
-	sta ARG+8
+	#stad 8
 	lda #0
-	sta ARG+9
+	#stad 9
 	lda #144
-	sta ARG+10
+	#stad 10
 	lda #0
-	sta ARG+11
+	#stad 11
 	lda #OP_UPLOAD_MESH
 	jsr cmdSeq1
+	#argsync 0
 	jsr logSetup
 
 	rts
@@ -760,28 +758,30 @@ palLoadHalf
 	adc #0
 	sta $fc				; x3
 
+	lda #0
+	#argsync 0
+	#stad 0
 	clc
 	lda $fb
 	adc #<PALBUF
-	sta ARG+1
+	#stad 1
 	lda $fc
 	adc #>PALBUF
-	sta ARG+2
-
+	#stad 2
 	lda #0
-	sta ARG+0
-	sta ARG+3
+	#stad 3
 	lda #<384
-	sta ARG+4
+	#stad 4
 	lda #>384
-	sta ARG+5
+	#stad 5
 	lda palFirst
-	sta ARG+6
+	#stad 6
 	lda #128
-	sta ARG+7
+	#stad 7
 
 	lda #OP_PAL_LOAD
 	jmp cmd0
+	#argsync 0
 
 ; ----------------------------------------------------------------------
 ; Scene-graph setup: CREATE_CAMERA, the deliberate premature LOOP_START,
@@ -809,13 +809,15 @@ doSceneSetup
 	sta ID_HI
 	lda #OP_CREATE_CAMERA
 	jsr cmdSeq1
+	#argsync 0
 	jsr logScene
 
 	; step 1: LOOP_START with no active camera yet -- expect NO_CAMERA
 	lda #0
-	sta ARG+0
+	#stad 0
 	lda #OP_LOOP_START
 	jsr cmdSeq1
+	#argsync 0
 	jsr logScene
 
 	; step 2: SET_ACTIVE_CAMERA -- expect OK
@@ -825,6 +827,7 @@ doSceneSetup
 	sta ID_HI
 	lda #OP_SET_ACTIVE_CAMERA
 	jsr cmdSeq1
+	#argsync 0
 	jsr logScene
 
 	; step 3: CREATE_OBJECT, mesh id 2 -- expect OK
@@ -833,11 +836,12 @@ doSceneSetup
 	lda #>OBJ_ID
 	sta ID_HI
 	lda #<MESH_ID
-	sta ARG+0
+	#stad 0
 	lda #>MESH_ID
-	sta ARG+1
+	#stad 1
 	lda #OP_CREATE_OBJECT
 	jsr cmdSeq1
+	#argsync 0
 	jsr logScene
 
 	; step 4: SET_POSITION (0, 0, 70.0), s32 16.16 -- expect OK. The
@@ -851,41 +855,45 @@ doSceneSetup
 	lda #>OBJ_ID
 	sta ID_HI
 	lda #0
-	sta ARG+0
-	sta ARG+1
-	sta ARG+2
-	sta ARG+3
-	sta ARG+4
-	sta ARG+5
-	sta ARG+6
-	sta ARG+7
-	sta ARG+8
-	sta ARG+9
+	#stad 0
+	#stad 1
+	#stad 2
+	#stad 3
+	#stad 4
+	#stad 5
+	#stad 6
+	#stad 7
+	#stad 8
+	#stad 9
 	lda #$46			; 70 << 16, low mid byte
-	sta ARG+10
+	#stad 10
 	lda #0
-	sta ARG+11
+	#stad 11
 	lda #OP_SET_POSITION
 	jsr cmdSeq1
+	#argsync 0
 	jsr logScene
 
 	; step 5: LOOP_START for real -- expect OK
 	lda #0
-	sta ARG+0
+	#stad 0
 	lda #OP_LOOP_START
 	jsr cmdSeq1
+	#argsync 0
 	jsr logScene
 
 	; step 6: LOOP_START again while running -- expect BUSY
 	lda #0
-	sta ARG+0
+	#stad 0
 	lda #OP_LOOP_START
 	jsr cmdSeq1
+	#argsync 0
 	jsr logScene
 
 	; step 7: CLEAR_VIEWPORT (immediate mode) while running -- expect BUSY
 	lda #OP_CLEAR_VIEWPORT
 	jsr cmdSeq1
+	#argsync 0
 	jsr logScene
 
 	rts
@@ -920,19 +928,20 @@ animFrame
 	lda #>OBJ_ID
 	sta ID_HI
 	lda #<$0200			; ~2.8 degrees/frame, same step as
-	sta ARG+0			; gpu64_3d_cube.a's angle
+	#stad 0			; gpu64_3d_cube.a's angle
 	lda #>$0200
-	sta ARG+1
+	#stad 1
 	lda #0				; pitch, roll unchanged
-	sta ARG+2
-	sta ARG+3
-	sta ARG+4
-	sta ARG+5
+	#stad 2
+	#stad 3
+	#stad 4
+	#stad 5
 	lda missed			; miss flags for this frame's two
 	sta missSnap			; dispatches -- see commitMiss
 
 	lda #OP_ROTATE_LOCAL
 	jsr cmdSeq1
+	#argsync 0
 	sta lastRotErr
 
 	lda #0
@@ -952,6 +961,7 @@ animFrame
 
 	lda #OP_SCENE_COMMIT
 	jsr cmdSeq1
+	#argsync 0
 	sta lastCommitErr
 	lda RESULT
 	sta lastPage
@@ -1049,10 +1059,12 @@ doPostChecks
 	; LOOP_STOP -- always OK, even if LOOP_START never actually ran.
 	; The one-shot key in ARG15 is what makes it OK rather than BAD_ARGS
 	; (gpu64_api.h); without it this check would be measuring the key.
+	#argat 15
 	lda #$a5
-	sta ARG+15
+	#stad 15
 	lda #OP_LOOP_STOP
 	jsr cmdSeq1
+	#argsync 0
 	jsr logPost
 
 	; CLEAR_VIEWPORT -- immediate mode restored, expect OK. This has to
@@ -1062,11 +1074,13 @@ doPostChecks
 	; loop runs (precheckClearViewport()).
 	lda #OP_CLEAR_VIEWPORT
 	jsr cmdSeq1
+	#argsync 0
 	jsr logPost
 
 	; SCENE_COMMIT with no loop running -- expect OK: it re-arms the loop.
 	lda #OP_SCENE_COMMIT
 	jsr cmdSeq1
+	#argsync 0
 	jsr logPost
 
 	; CLEAR_VIEWPORT again -- expect BUSY. This is the assertion that the
@@ -1074,6 +1088,7 @@ doPostChecks
 	; would be satisfied by a firmware that simply ignored the commit.
 	lda #OP_CLEAR_VIEWPORT
 	jsr cmdSeq1
+	#argsync 0
 	jsr logPost
 
 	rts

@@ -10,7 +10,7 @@ expansion port); gpu64 is the firmware and the SDK; this repository is the SDK, 
 The C64 keeps its own VIC-II output and its own screen. The HDMI screen is a
 separate display, the way the C128's 80-column screen is: 320x200 in 256
 colours from a 24-bit palette, or an 80x50 text mode. The 6502 draws on it
-by writing a few bytes to I/O registers at `$DF50`.
+by writing a few bytes to I/O registers at `$DFD8`.
 
 ## What runs where
 
@@ -47,15 +47,21 @@ how far it goes, but they are examples of use, not the purpose.
   short-board C64.
 - An HDMI display and an SD card.
 
-gpu64 runs inside RAD's REU mode. Its registers sit at `$DF50-$DF68`,
-clear of the REU's own `$DF00-$DF0A`.
+gpu64 starts by itself at power-on and detects the machine. On an original
+C64 the cartridge is gpu64 plus a 16 MB REU; on a C64 Ultimate it is gpu64
+only and the C64U's own REU is used (see
+[install.md](docs/guide/install.md#c64-ultimate-settings) for the C64U
+settings). Its seven registers sit at `$DFD8-$DFDE`,
+clear of the REU's own `$DF00-$DF0A` and of a C64 Ultimate's Command
+Interface. A C64 Ultimate's *Ultimate Audio* mapping must be off: it covers
+`$DF20-$DFFF` and answers reads there.
 
 ## Quick start
 
-Got a RAD cartridge? Download the release, unzip it onto the SD card, press
-`T` until the RAD menu says `REU`, and run `gpu64_demo_hello`. Step by step:
-[docs/guide/install.md](docs/guide/install.md). Every program is also on a
-`.d64` (`LOAD"HELLO",8,1`).
+Got a RAD cartridge? Download the release, unzip it onto the SD card, power
+on, and run `gpu64/2-examples/01-hello`. Step by step:
+[docs/guide/install.md](docs/guide/install.md). Every program is also on its
+own `.d64` for a C64 Ultimate or a floppy emulator (`LOAD"*",8,1`).
 
 To write your own, copy [`sdk/template/`](sdk/template/) and edit it.
 

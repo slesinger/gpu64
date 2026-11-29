@@ -72,14 +72,7 @@
 ;      (at your option) any later version.
 ;
 
-CMD_HI   = $df50
-CMD_LO   = $df51
-STATUS   = $df52
-ERRCODE  = $df53
-ID_LO    = $df54
-ID_HI    = $df55
-ARG      = $df56
-RESULT   = $df66
+	.include "gpu64_port.inc"	; the register port, $DFD8-$DFDE
 
 ; class 0
 OP_PAGE_FLIP     = $05
@@ -139,22 +132,22 @@ start
 ; ----------------------------------------------------------------------
 ; Command helpers.
 ;
-; Writing CMD_LO is what dispatches; CMD_HI is sticky and selects the class.
+; Writing FIRE is what dispatches; CLASS is sticky and selects the class.
 ; The C64 is DMA-halted for the whole dispatch, so there is nothing to poll
 ; and no handshake -- ERRCODE is valid on the very next instruction.
 ; ----------------------------------------------------------------------
 
 cmd0
 	ldx #0
-	stx CMD_HI
-	sta CMD_LO
+	stx CLASS
+	#fireop
 	lda ERRCODE
 	rts
 
 cmd1
 	ldx #1
-	stx CMD_HI
-	sta CMD_LO
+	stx CLASS
+	#fireop
 	lda ERRCODE
 	rts
 
@@ -190,23 +183,23 @@ doSetup
 	; where a program's class 0 HUD would go. The render loop never writes
 	; outside this rectangle.
 	lda #32
-	sta ARG+0
+	#stad 0
 	lda #0
-	sta ARG+1
+	#stad 1
 	lda #20
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	lda #<256
-	sta ARG+4
+	#stad 4
 	lda #>256
-	sta ARG+5
+	#stad 5
 	lda #<160
-	sta ARG+6
+	#stad 6
 	lda #>160
-	sta ARG+7
+	#stad 7
 	lda #OP_SET_VIEWPORT
-	jsr cmd1
+	#kcmd1
 	jsr logStep
 
 	; --- step 3: perspective ----------------------------------------
@@ -214,19 +207,19 @@ doSetup
 	; the far plane cannot exceed 127.99 units -- a real limit of the wire
 	; format, and the reason this scene lives at z=70 rather than z=700.
 	lda #$AB
-	sta ARG+0
+	#stad 0
 	lda #$2A
-	sta ARG+1
+	#stad 1
 	lda #$00			; near = 1.0
-	sta ARG+2
+	#stad 2
 	lda #$01
-	sta ARG+3
+	#stad 3
 	lda #$00			; far = 120.0
-	sta ARG+4
+	#stad 4
 	lda #$78
-	sta ARG+5
+	#stad 5
 	lda #OP_SET_PERSPECTIVE
-	jsr cmd1
+	#kcmd1
 	jsr logStep
 
 	; --- step 4: the light ------------------------------------------
@@ -234,35 +227,35 @@ doSetup
 	; the viewer. The firmware normalises it, so the magnitudes only set
 	; the direction. Ambient 3 of 15 keeps an unlit face readable.
 	lda #<-1280
-	sta ARG+0
+	#stad 0
 	lda #>-1280
-	sta ARG+1
+	#stad 1
 	lda #<1792
-	sta ARG+2
+	#stad 2
 	lda #>1792
-	sta ARG+3
+	#stad 3
 	lda #<-1536
-	sta ARG+4
+	#stad 4
 	lda #>-1536
-	sta ARG+5
+	#stad 5
 	lda #3
-	sta ARG+6
+	#stad 6
 	lda #OP_SET_LIGHT
-	jsr cmd1
+	#kcmd1
 	jsr logStep
 
 	; --- step 5: background, then the colormap ----------------------
 	lda #0
-	sta ARG+0
+	#stad 0
 	lda #OP_SET_BACKGROUND
-	jsr cmd1
+	#kcmd1
 	jsr logStep
 
 	; BUILD_COLORMAP reads the palette that is installed *now*, which is
 	; why it comes after PAL_LOAD and not before. It costs milliseconds
 	; and the C64 is halted for all of them; never call it per frame.
 	lda #OP_BUILD_COLORMAP
-	jsr cmd1
+	#kcmd1
 	jsr logStep
 
 	; --- step 6: the texture ----------------------------------------
@@ -271,23 +264,23 @@ doSetup
 	lda #>TEX_ID
 	sta ID_HI
 	lda #0				; space 0 = C64 RAM
-	sta ARG+0
+	#stad 0
 	lda #<TEXBUF
-	sta ARG+1
+	#stad 1
 	lda #>TEXBUF
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	lda #<4096
-	sta ARG+4
+	#stad 4
 	lda #>4096
-	sta ARG+5
+	#stad 5
 	lda #6				; 1<<6 = 64 wide
-	sta ARG+6
+	#stad 6
 	lda #6				; 1<<6 = 64 high
-	sta ARG+7
+	#stad 7
 	lda #OP_UPLOAD_TEXTURE
-	jsr cmd1
+	#kcmd1
 	jsr logStep
 
 	; --- step 7: the mesh -------------------------------------------
@@ -298,31 +291,31 @@ doSetup
 	lda #>MESH_ID
 	sta ID_HI
 	lda #0
-	sta ARG+0
+	#stad 0
 	lda #<vertBlob
-	sta ARG+1
+	#stad 1
 	lda #>vertBlob
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	lda #48
-	sta ARG+4
+	#stad 4
 	lda #0
-	sta ARG+5
+	#stad 5
 	lda #0
-	sta ARG+6
+	#stad 6
 	lda #<faceBlob
-	sta ARG+7
+	#stad 7
 	lda #>faceBlob
-	sta ARG+8
+	#stad 8
 	lda #0
-	sta ARG+9
+	#stad 9
 	lda #144
-	sta ARG+10
+	#stad 10
 	lda #0
-	sta ARG+11
+	#stad 11
 	lda #OP_UPLOAD_MESH
-	jsr cmd1
+	#kcmd1
 	jsr logStep
 
 	rts
@@ -346,28 +339,30 @@ palLoadHalf
 	adc #0
 	sta $fc				; x3
 
+	lda #0
+	#argsync 0
+	#stad 0			; space 0 = C64 RAM
 	clc
 	lda $fb
 	adc #<PALBUF
-	sta ARG+1
+	#stad 1
 	lda $fc
 	adc #>PALBUF
-	sta ARG+2
-
+	#stad 2
 	lda #0
-	sta ARG+0			; space 0 = C64 RAM
-	sta ARG+3
+	#stad 3
 	lda #<384			; 128 entries x 3 bytes
-	sta ARG+4
+	#stad 4
 	lda #>384
-	sta ARG+5
+	#stad 5
 	lda palFirst
-	sta ARG+6
+	#stad 6
 	lda #128
-	sta ARG+7
+	#stad 7
 
 	lda #OP_PAL_LOAD
 	jmp cmd0
+	#argsync 0
 
 ; ----------------------------------------------------------------------
 ; The frame loop.
@@ -378,7 +373,7 @@ mainLoop
 	; resets the z-buffer. Only the viewport: anything the C64 drew
 	; outside it with class 0 survives.
 	lda #OP_CLEAR_VIEWPORT
-	jsr cmd1
+	#kcmd1
 
 	lda #<MESH_ID
 	sta ID_LO
@@ -386,38 +381,38 @@ mainLoop
 	sta ID_HI
 
 	lda #0				; position x, 8.8
-	sta ARG+0
-	sta ARG+1
-	sta ARG+2			; position y
-	sta ARG+3
+	#stad 0
+	#stad 1
+	#stad 2			; position y
+	#stad 3
 	lda #$00			; position z = 70.0
-	sta ARG+4
+	#stad 4
 	lda #$46
-	sta ARG+5
+	#stad 5
 
 	lda angle
-	sta ARG+6			; yaw, binary angle
+	#stad 6			; yaw, binary angle
 	lda angle+1
-	sta ARG+7
+	#stad 7
 	lda #$00			; pitch -- a constant tilt about the
-	sta ARG+8			; box's OWN x axis, so it turns with
+	#stad 8			; box's OWN x axis, so it turns with
 	lda #$F0			; the yaw and the box tumbles rather
-	sta ARG+9			; than spinning flat. Any non-zero
+	#stad 9			; than spinning flat. Any non-zero
 					; value will do; what this is here to
 					; prove is that a second face is
 					; visible, because a cube that renders
 					; as one flat quad is the signature of
 					; a broken transform.
 	lda #0				; roll
-	sta ARG+10
-	sta ARG+11
+	#stad 10
+	#stad 11
 	lda #$00			; scale 1.0 in 8.8
-	sta ARG+12
+	#stad 12
 	lda #$01
-	sta ARG+13
+	#stad 13
 
 	lda #OP_DRAW_MESH
-	jsr cmd1
+	#kcmd1
 	sta lastErr
 	lda RESULT
 	sta lastTris
@@ -427,9 +422,9 @@ mainLoop
 	; thing to have got wrong on the first hardware run. ARG0 = 1 is the
 	; deferred form and is worth trying once this picture is right.
 	lda #0
-	sta ARG+0
+	#stad 0
 	lda #OP_PAGE_FLIP
-	jsr cmd0
+	#kcmd0
 
 	clc
 	lda angle
@@ -454,7 +449,7 @@ mainLoop
 
 quit
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	rts
 
 ; ----------------------------------------------------------------------

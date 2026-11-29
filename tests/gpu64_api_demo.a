@@ -40,11 +40,7 @@
 ;      (at your option) any later version.
 ;
 
-CMD_HI   = $df50
-CMD_LO   = $df51
-STATUS   = $df52
-ERRCODE  = $df53
-ARG      = $df56		; ARG0..ARG15 = $df56..$df65
+	.include "gpu64_port.inc"	; the register port, $DFD8-$DFDE
 
 SCREEN   = $0400
 INFOBUF  = $c000
@@ -66,92 +62,96 @@ start
 	sei
 
 	lda #0
-	sta CMD_HI			; class 0 (sticky; this is the only time we set it)
+	sta CLASS			; class 0 (sticky; this is the only time we set it)
 
 	; --- SET_BORDER light blue -----------------------------------------
 	lda #14
-	sta ARG+0
+	#stad 0
 	lda #$08			; SET_BORDER
-	sta CMD_LO
+	#fireop
 
 	; --- CLEAR to blue -------------------------------------------------
 	lda #6
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	lda #$10			; CLEAR
-	sta CMD_LO
+	#fireop
 
 	; --- RECT_FILL 100,50 80x40 white ----------------------------------
 	lda #<100
-	sta ARG+0
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
 	lda #>100
-	sta ARG+1
+	#stad 1
 	lda #<50
-	sta ARG+2
+	#stad 2
 	lda #>50
-	sta ARG+3
+	#stad 3
 	lda #<80
-	sta ARG+4
+	#stad 4
 	lda #>80
-	sta ARG+5
+	#stad 5
 	lda #<40
-	sta ARG+6
+	#stad 6
 	lda #>40
-	sta ARG+7
+	#stad 7
 	lda #1				; white
-	sta ARG+8
+	#stad 8
 	lda #$23			; RECT_FILL
-	sta CMD_LO
+	#fireop
 
 	; --- LINE 0,0 -> 319,199 yellow ------------------------------------
 	lda #0
-	sta ARG+0
-	sta ARG+1
-	sta ARG+2
-	sta ARG+3
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0
+	#stad 1
+	#stad 2
+	#stad 3
 	lda #<319
-	sta ARG+4
+	#stad 4
 	lda #>319
-	sta ARG+5
+	#stad 5
 	lda #<199
-	sta ARG+6
+	#stad 6
 	lda #>199
-	sta ARG+7
+	#stad 7
 	lda #7				; yellow
-	sta ARG+8
+	#stad 8
 	lda #$21			; LINE
-	sta CMD_LO
+	#fireop
 
 	; --- BLIT the 8x8 pattern below to 10,10 ---------------------------
 	lda #0
-	sta ARG+0			; space = C64 RAM
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0			; space = C64 RAM
 	lda #<sprite
-	sta ARG+1
+	#stad 1
 	lda #>sprite
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3			; addr = sprite (24-bit, high byte 0)
+	#stad 3			; addr = sprite (24-bit, high byte 0)
 	lda #64
-	sta ARG+4
+	#stad 4
 	lda #0
-	sta ARG+5			; len = 8*8
+	#stad 5			; len = 8*8
 	lda #10
-	sta ARG+6
+	#stad 6
 	lda #0
-	sta ARG+7			; dstX = 10
+	#stad 7			; dstX = 10
 	lda #10
-	sta ARG+8
+	#stad 8
 	lda #0
-	sta ARG+9			; dstY = 10
+	#stad 9			; dstY = 10
 	lda #8
-	sta ARG+10
+	#stad 10
 	lda #0
-	sta ARG+11			; w = 8
+	#stad 11			; w = 8
 	lda #8
-	sta ARG+12
+	#stad 12
 	lda #0
-	sta ARG+13			; h = 8
+	#stad 13			; h = 8
 	lda #$40			; BLIT
-	sta CMD_LO
+	#fireop
 
 	; --- report ERRCODE so far -----------------------------------------
 	lda ERRCODE
@@ -160,19 +160,20 @@ start
 
 	; --- GET_INFO -> $c000 (gpu64 writes into C64 RAM) -----------------
 	lda #0
-	sta ARG+0			; space = C64 RAM
+	#argsync 0			; reached with the stream at ARG0
+	#stad 0			; space = C64 RAM
 	lda #<INFOBUF
-	sta ARG+1
+	#stad 1
 	lda #>INFOBUF
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3			; addr = $00c000
+	#stad 3			; addr = $00c000
 	lda #16
-	sta ARG+4
+	#stad 4
 	lda #0
-	sta ARG+5			; len = 16
+	#stad 5			; len = 16
 	lda #$06			; GET_INFO
-	sta CMD_LO
+	#fireop
 
 	; the magic bytes gpu64 wrote, straight onto the C64's own screen
 	ldx #0

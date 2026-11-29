@@ -396,6 +396,7 @@ hdr[0:4] = b'STNT'
 hdr[4:8] = struct.pack('<I', build_id)
 img[GAME:GAME + 256] = hdr
 assert len(img) <= 1024 * 1024, len(img)
+stunt_pics.pack_levels.stamp(img, 'STUNTS.REU')   # last: it hashes every byte
 with open(REU, 'wb') as f:
     f.write(img)
 

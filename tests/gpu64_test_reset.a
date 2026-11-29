@@ -79,7 +79,7 @@ start
 ; ----------------------------------------------------------------------
 
 	lda #OP_FULL_RESET
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "FULL RESET"
 
@@ -106,12 +106,12 @@ start
 dirtyLoop
 	txa
 	pha
-	stx ARG				; SET_DRAW_PAGE x
+	#stxd 0				; SET_DRAW_PAGE x
 	lda #OP_SET_DRAW_PAGE
-	jsr cmd0
+	#kcmd0
 	#argb 0, CDIRT
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	pla
 	tax
 	inx
@@ -129,13 +129,13 @@ dirtyLoop
 	; undo, and the draw page is checked further down by content.
 	#argb 0, 5
 	lda #OP_SET_BORDER
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "SET BORDER"
 
 	#argb 0, 2
 	lda #OP_SET_DRAW_PAGE
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "SET DRAW PAGE 2"
 
@@ -145,7 +145,7 @@ dirtyLoop
 
 	#argb 0, 1
 	lda #OP_TEXT_MODE
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "TEXT MODE ON"
 
@@ -161,7 +161,7 @@ dirtyLoop
 	; And while it is up there is no framebuffer to flip.
 	#argb 0, 0
 	lda #OP_PAGE_FLIP
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_UNSUPPORTED
 	#check "FLIP UNSUPPORTED"
 
@@ -170,7 +170,7 @@ dirtyLoop
 ; ----------------------------------------------------------------------
 
 	lda #OP_FULL_RESET
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "RESET FROM TEXT"
 
@@ -199,9 +199,9 @@ dirtyLoop
 clearLoop
 	txa
 	pha
-	stx ARG
+	#stxd 0
 	lda #OP_SET_DRAW_PAGE
-	jsr cmd0
+	#kcmd0
 	#accOk
 	jsr readOne
 	#accOk
@@ -217,14 +217,14 @@ clearLoop
 	; The draw page really was 0: put it back there by resetting again,
 	; and prove the page it hands over is drawable.
 	lda #OP_FULL_RESET
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "RESET IDEMPOTENT"
 
 	#clracc
 	#argb 0, CDIRT
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	#accOk
 	jsr readOne
 	#accOk
@@ -235,7 +235,7 @@ clearLoop
 	; ...and the flip that was UNSUPPORTED in text mode works again.
 	#argb 0, 0
 	lda #OP_PAGE_FLIP
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "FLIP WORKS AGAIN"
 
@@ -245,7 +245,7 @@ clearLoop
 ; ----------------------------------------------------------------------
 
 	lda #OP_FULL_RESET
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "RESET AT EXIT"
 
@@ -257,7 +257,7 @@ getInfo
 	#poison INFO, 16
 	#argblob 0, SPACE_C64, INFO, 16
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	rts
 
 ; One pixel out of the middle of the current draw page. Poisoned first, so
@@ -266,7 +266,7 @@ readOne
 	#poison RB, 1
 	#stgRead RB, 160, 100, 1, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	rts
 
 	.include "gpu64_testkit_rt.inc"

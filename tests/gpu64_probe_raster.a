@@ -136,7 +136,7 @@ start
 ; ----------------------------------------------------------------------
 
 	lda #R2_RESET
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "RESET"
 
@@ -145,7 +145,7 @@ start
 	#argw 4, 320
 	#argw 6, VIEW_H
 	lda #R2_SET_VIEW
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "SET VIEW"
 
@@ -155,7 +155,7 @@ start
 	#argblob 0, SPACE_C64, 0, 0
 	#argb 6, 0
 	lda #R2_SET_COLORMAP
-	jsr cmd2
+	#kcmd2
 	#wantOk
 	#check "NO COLORMAP"
 
@@ -186,11 +186,12 @@ start
 prClr
 	#argb 0, 0
 	lda #OP_CLEAR
-	jsr cmd0
+	#kcmd0
 	ora ix+1
 	sta ix+1
+	#argb 0, 0			; ARG0 = 0: now (FIRE empties the stream)
 	lda #OP_PAGE_FLIP
-	jsr cmd0
+	#kcmd0
 	ora ix+1
 	sta ix+1
 	dec ix
@@ -422,36 +423,36 @@ rpFrame
 	;    so a frame that draws nothing reads back as 0 and is caught.
 	#argb 0, 0
 	lda #R2_FILL_VIEW
-	jsr cmd2
+	#kcmd2
 	jsr rpErr
 
 	; 2. The batch, checksummed.
 	lda #SPACE_C64
-	sta ARG+0
+	#stad 0
 	lda phAddr
-	sta ARG+1
+	#stad 1
 	lda phAddr+1
-	sta ARG+2
+	#stad 2
 	lda #0
-	sta ARG+3
+	#stad 3
 	lda phLen
-	sta ARG+4
+	#stad 4
 	lda phLen+1
-	sta ARG+5
+	#stad 5
 	lda phCount
-	sta ARG+6
+	#stad 6
 	lda phCount+1
-	sta ARG+7
+	#stad 7
 	#argb 8, R2_BATCH_SUM
 	#argb 9, 0
 	lda #R2_DRAW_COLUMNS
-	jsr cmd2
+	#kcmd2
 	jsr rpErr
 
 	; 3. What gpu64 made of it.
 	#argblob 0, SPACE_C64, STATBUF, 16
 	lda #R2_STATS
-	jsr cmd2
+	#kcmd2
 	jsr rpErr
 	jsr rpStats
 
@@ -460,18 +461,19 @@ rpFrame
 	#poison READBUF, NCHK
 	#stgRead READBUF, 0, PROBE_Y, NCHK, 1
 	lda #OP_READ_RECT
-	jsr cmd0
+	#kcmd0
 	jsr rpErr
 	jsr rpPix
 
 	; 5. The frame boundary, if this phase has one.
 	lda phFlip
 	beq rpNoFlip
+	#argb 0, 0			; ARG0 = 0: now (FIRE empties the stream)
 	lda #OP_PAGE_FLIP
-	jsr cmd0
+	#kcmd0
 	jsr rpErr
 	lda #OP_VBLANK_SYNC
-	jsr cmd0
+	#kcmd0
 	; Deliberately not tallied: a display whose frame clock never
 	; calibrated answers UNSUPPORTED here, and that is a property of the
 	; display, not a defect this probe is looking for.

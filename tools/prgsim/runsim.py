@@ -25,11 +25,24 @@ Options:
                         (default 50) to the end, and print writes/frame,
                         reads/frame and a per-opcode table to stderr --
                         which commands the bus budget is actually spent on
-    --reu=FILE          the REU image selected in the RAD menu: a level pack
+    --reu=FILE          a pack already in REU space (skips LOAD_PACK): a level pack
                         (tools/pack_levels.py) whose levels are slots 0..7.
                         It is the only place gpu64 reads levels and pictures
                         from; without it LOAD_LEVEL and LEVEL_PICTURE answer
                         BAD_ARGS, as on the Pi with no pack selected
+    --sd=DIR            a folder standing in for gpu64's SD:REU/, searched
+                        by LOAD_PACK (repeatable). The PRG's own folder is
+                        always searched last. With --reu/--level/--level2
+                        LOAD_PACK reads nothing and answers DONE: REU space
+                        already holds what those flags put there.
+    --c64u              run as on a C64 Ultimate: models the C64U's REU, so
+                        gpuLoadPack's PACK_CACHE copy runs; LOAD_PACK then
+                        reads only gpu64's SD:CACHE
+    --c64u-reu=FILE     what the player loaded into the C64U's REU first
+                        (implies --c64u; without it the REU is empty)
+    --c64u-cache=DIR    gpu64's SD:CACHE (default: a new empty one, a first
+                        launch; pass the same folder again for a cached one)
+    --c64u-no-reu       the C64U's REU switched off
     --level=FILE        shorthand: a pack holding just this level, as slot 0
     --level2=FILE       with --level=, slot 1 (LOAD_LEVEL ARG6=1, ARG7=$5B)
     --clip-fault=N[:KIND]  damage the Nth CLIP_MOVE answer past its checksum:
@@ -43,7 +56,7 @@ Options:
                        clean and the run measures what the frame loop
                        repairs rather than whether setup survived
     --bus-fault=KIND:N
-        Make every Nth access to the gpu64 register window ($DF50-$DFFF) go
+        Make every Nth access to the gpu64 register port ($DFD8-$DFDE) go
         wrong, the two ways the hardware is known to be able to make one go
         wrong. KIND is:
           drop  the access never reaches the firmware at all. A read
@@ -368,6 +381,7 @@ class Machine:
     # gone by. Class attributes so an instance that predates the option
     # still behaves.
     bus_fault_kind = None
+    c64u = None                         # --c64u: a c64u.C64U
     bus_fault_every = 0
     bus_fault_n = 0
     phantoms = 0
@@ -397,7 +411,7 @@ class Machine:
     # path with different (worse) known defects, and nothing here models
     # those.
     def bus_fault(self, off):
-        if not self.bus_fault_kind or off < gpu64model.REG_CMD_HI:
+        if not self.bus_fault_kind or not gpu64model.in_port(off):
             return False
         # --bus-fault-until stops the injection partway through the run, so
         # that what the tail of the run shows is whether the program REPAIRED
@@ -423,7 +437,9 @@ class Machine:
     def read(self, addr):
         if 0xDF00 <= addr <= 0xDFFF:
             off = addr - IO2
-            if (self.stats_writes is not None and off >= gpu64model.REG_CMD_HI
+            if self.c64u is not None and self.c64u.handles(off):
+                return self.c64u.read(off)
+            if (self.stats_writes is not None and gpu64model.in_port(off)
                     and self.frame >= self.stats_from):
                 self.stats_reads += 1
             if (self.bus_fault_kind not in ('data', 'phantom') and
@@ -590,35 +606,38 @@ class Machine:
             # demo tells us about. Sample on the way in, while the page that
             # was just drawn is still the draw page.
             off = addr - IO2
-            if (self.stats_writes is not None and off >= gpu64model.REG_CMD_HI
+            if self.c64u is not None and self.c64u.handles(off):
+                self.c64u.write(off, val & 0xFF)
+                return
+            if (self.stats_writes is not None and gpu64model.in_port(off)
                     and self.frame >= self.stats_from):
                 self.stats_pending += 1
-                if off == gpu64model.REG_CMD_LO:
+                if off == gpu64model.REG_FIRE:
                     k = (self.gpu.cmd_hi, val & 0xFF)
                     c = self.stats_writes.setdefault(k, [0, 0])
                     c[0] += 1
                     c[1] += self.stats_pending
                     self.stats_pending = 0
             true_off, true_val = off, val & 0xFF
-            if self.intent is not None and off >= gpu64model.REG_CMD_HI:
-                self.intent[off] = true_val
+            if self.intent is not None and gpu64model.in_port(off):
+                self.intend(off, true_val)
             if self.bus_fault(off):
                 if self.bus_fault_now() == 'data':
                     bit = (self.bus_fault_n // self.bus_fault_every) % 8
                     val = (val & 0xFF) ^ (1 << bit)
                 elif self.bus_fault_now() == 'phantom':
-                    if off != gpu64model.REG_CMD_LO:
+                    if off != gpu64model.REG_FIRE:
                         self.phantoms += 1
-                        off = gpu64model.REG_CMD_LO
+                        off = gpu64model.REG_FIRE
                 else:
                     if self.bus_fault_now() == 'addr':
                         self.gpu.write_reg_missampled(off, val)
                     return                  # 'drop': nothing happened at all
-            flip = (off == gpu64model.REG_CMD_LO and self.gpu.cmd_hi == 0
+            flip = (off == gpu64model.REG_FIRE and self.gpu.cmd_hi == 0
                     and (val & 0xFF) == 0x05)
             if flip:
                 self.on_flip()
-            if self.intent is not None and off == gpu64model.REG_CMD_LO:
+            if self.intent is not None and off == gpu64model.REG_FIRE:
                 self.judge_dispatch(true_off, val & 0xFF)
             else:
                 self.gpu.write_reg(off, val)
@@ -661,32 +680,51 @@ class Machine:
     # ARG0..n-1 by the key the C64 SENT when it sent one, all fourteen when
     # it did not. A key that alone arrived wrong ran the right command and
     # is reported apart, as 'key'; so is 'early' (below).
+    def intend(self, off, val):
+        """The register file as the C64 meant it, stream included."""
+        M = gpu64model
+        it = self.intent
+        if off == M.REG_DATA:
+            p = it['ptr']
+            it['arg'][p] = val
+            it['ptr'] = (p + 1) & (M.ARG_SLOTS - 1)
+        elif off == M.REG_PTR:
+            it['ptr'] = val & (M.ARG_SLOTS - 1)
+        elif off == M.REG_CLASS:
+            it['cls'] = val
+        elif off == M.REG_ID_LO:
+            it['id'][0] = val
+        elif off == M.REG_ID_HI:
+            it['id'][1] = val
+
     def judge_dispatch(self, true_off, op):
         g = self.gpu
         M = gpu64model
         it = self.intent
         why = None
-        if true_off != M.REG_CMD_LO:
+        if true_off != M.REG_FIRE:
             # A phantom that lands on a whole checked block passes the check
             # only if its opcode is the one the block was built for: it is
             # the real command, fired one write early -- 'early', not damage.
             k = g.arg[M.KEY_ARG]
             why = 'early' if (k & 0xF0) == M.KEY_CHECKED else 'phantom'
         else:
-            sent = it.get(M.REG_ARG15, 0)
+            sent = it['arg'][M.KEY_ARG]
             checked = (sent & 0xF0) == M.KEY_CHECKED
             n = sent & 0x0F if checked else 14
-            regs = [(M.REG_CMD_HI, g.cmd_hi), (M.REG_ID_LO, g.ident[0]),
-                    (M.REG_ID_HI, g.ident[1])]
-            regs += [(M.REG_ARG0 + i, g.arg[i]) for i in range(min(n, 14))]
-            if any(it.get(r, v) != v for r, v in regs):
+            regs = [(it['cls'], g.cmd_hi), (it['id'][0], g.ident[0]),
+                    (it['id'][1], g.ident[1])]
+            regs += [(it['arg'][i], g.arg[i]) for i in range(min(n, 14))]
+            if any(want != got for want, got in regs):
                 why = 'checked' if checked else 'unchecked'
             elif g.arg[M.KEY_ARG] != sent:
                 why = 'key'
         cls = g.cmd_hi
-        g.write_reg(M.REG_CMD_LO, op)
-        # The firmware spends ARG15 on every dispatch, and the C64 knows it.
-        it[M.REG_ARG15] = 0
+        g.write_reg(M.REG_FIRE, op)
+        # FIRE resets the pointer and zeroes the slots, and the C64 knows it.
+        if true_off == M.REG_FIRE:
+            it['ptr'] = 0
+            it['arg'] = [0] * M.ARG_SLOTS
         if why and g.err == M.ERR_OK:
             k = (cls, op, why)
             self.wrong_ops[k] = self.wrong_ops.get(k, 0) + 1
@@ -1014,6 +1052,26 @@ def main(argv):
                               if o.startswith('--sid-log=')), None))
     m.gpu.c1_clip_fault = clip_fault
     m.mouse_jiffy = '--mouse-jiffy' in opts
+    # LOAD_PACK's SD:REU/ folder: every --sd=DIR, then the PRG's own folder,
+    # which is where a game keeps its .reu next to its .prg.
+    m.gpu.c1_sd_dirs = [o.split('=', 1)[1] for o in opts if o.startswith('--sd=')]
+    if args:
+        m.gpu.c1_sd_dirs.append(os.path.dirname(os.path.abspath(args[0])))
+    m.gpu.c1_pack_preloaded = bool(level or level2 or reu)
+    c64u_reu = next((o.split('=', 1)[1] for o in opts if o.startswith('--c64u-reu=')), None)
+    if '--c64u' in opts or c64u_reu or '--c64u-no-reu' in opts:
+        import c64u
+        import tempfile
+        cache = next((o.split('=', 1)[1] for o in opts
+                      if o.startswith('--c64u-cache=')), None) or tempfile.mkdtemp(prefix='sdcache')
+        m.c64u = c64u.C64U(m.raw_write, m.raw_read,
+                           reu_size=0 if '--c64u-no-reu' in opts else 16 << 20,
+                           image=c64u_reu)
+        m.gpu.c1_machine = 2
+        m.gpu.c1_cache_dir = cache
+        print('C64U: REU %s, gpu64 SD:CACHE = %s'
+              % ('off' if m.c64u.reu is None else (c64u_reu or 'empty'), cache),
+              file=sys.stderr)
     for o in opts:
         if o.startswith('--render-ms='):
             m.gpu.c1_render_us = int(o.split('=', 1)[1]) * 1000
@@ -1031,7 +1089,8 @@ def main(argv):
     m.gpu.c1_clip_fault_kind = clip_fault_kind
     m.bus_fault_kind = bus_fault_kind
     if bus_fault_kind:
-        m.intent = {}
+        m.intent = {'cls': 0, 'id': [0, 0], 'ptr': 0,
+                    'arg': [0] * gpu64model.ARG_SLOTS}
         m.wrong_ops = {}
     m.bus_fault_every = bus_fault_every
     m.bus_fault_until = bus_fault_until
@@ -1121,6 +1180,20 @@ def main(argv):
                      c[1] / c[0], 100.0 * c[1] / max(1, tot)),
                   file=sys.stderr)
 
+    if m.c64u is not None:
+        for line in m.c64u.log:
+            print("C64U: %s" % line, file=sys.stderr)
+        print("C64U: REU DMA moved %d bytes" % m.c64u.reu_bytes, file=sys.stderr)
+    for line in m.gpu.pack_cache_log:
+        print("PACK_CACHE: %s" % line, file=sys.stderr)
+    if m.gpu.pack_cache_pieces:
+        print("PACK_CACHE: %d pieces received" % m.gpu.pack_cache_pieces, file=sys.stderr)
+    if m.gpu.pack_loads:
+        print("LOAD_PACK: %s" % ' '.join(
+            ('%s (served by --level/--reu)' % n) if b < 0 else
+            ('%s (%d bytes)' % (n, b)) for n, b in m.gpu.pack_loads),
+              file=sys.stderr)
+
     if m.phantoms:
         print("phantom dispatches injected: %d" % m.phantoms, file=sys.stderr)
 
@@ -1138,6 +1211,15 @@ def main(argv):
         print("strict mode refused: %d %s" % (m.gpu.strict_refused,
               ' '.join('$%02X x%d' % kv for kv in
                        sorted(m.gpu.strict_refused_ops.items()))),
+              file=sys.stderr)
+
+    if m.gpu.arg_count_refused:
+        # ARG_COUNT refusals: a FIRE whose stream did not deliver every
+        # byte the opcode reads. With no --bus-fault this must be zero:
+        # anything here is the PROGRAM sending a short stream.
+        print("short streams refused: %d %s" % (m.gpu.arg_count_refused,
+              ' '.join('%d/$%02X x%d' % (c, o, v) for (c, o), v in
+                       sorted(m.gpu.arg_count_refused_ops.items()))),
               file=sys.stderr)
 
     if m.gpu.check_refused:

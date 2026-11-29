@@ -8,15 +8,18 @@
 # Output, in out/release/<version>/ (upload these to the release):
 #
 #   kernel_rad.img                    the firmware (as given with --kernel)
-#   gpu64-<ver>-sdcard.zip            unzip onto the RAD SD card: the firmware,
-#                                     every program in RAD_PRG/, REU images in REU/
-#   gpu64-examples.d64                the examples, simple to a spinning cube
-#   gpu64-probes.d64                  hardware probes and the conformance suite
-#   gpu64-nighthawk.d64  gpu64-stunts.d64  gpu64-quake.d64
+#   gpu64-<ver>-sdcard.zip            unzip onto the gpu64 (RAD) SD card: the
+#                                     firmware and RAD_PRG/gpu64/ (the programs
+#                                     as .prg, each game's .reu next to it)
+#   gpu64-<ver>-disks.zip             unzip onto a C64 Ultimate's SD or USB
+#                                     stick: gpu64/ with one program per .d64,
+#                                     each game's .reu next to it
 #   SHA256SUMS
 #
-# Every program is on a .d64 AND in the SD card's RAD_PRG/. Programs that need
-# a REU image (stunts, quake) have it in the SD card's REU/ only.
+# Both zips hold the same gpu64/ folder (tools/layout.sh decides it): games,
+# examples, conformance tests, and each game's data file next to the game.
+# On a C64U the player loads the .reu into the C64U's REU before the first
+# start, and the game copies it from there onto the gpu64 card.
 #
 # Options:
 #   --kernel FILE      firmware image to ship. Without it, if the firmware
@@ -55,7 +58,7 @@ done
 OUT="$REPO/out/release/$VERSION"
 WORK="$REPO/out/release-work"
 rm -rf "$OUT" "$WORK"
-mkdir -p "$OUT" "$WORK/prg" "$WORK/src" "$WORK/sd/RAD_PRG" "$WORK/sd/REU"
+mkdir -p "$OUT" "$WORK/prg" "$WORK/src" "$WORK/sd/RAD_PRG"
 
 # ---- firmware ---------------------------------------------------------
 if [ -z "$KERNEL" ]; then
@@ -71,7 +74,7 @@ fi
 cp "$KERNEL" "$OUT/kernel_rad.img"
 
 # ---- assemble ---------------------------------------------------------
-# asm <srcdir> <name> : assemble srcdir/gpu64_<name>.a into $WORK/prg/<name>.prg
+# asm <srcdir> <src> <name> : assemble src into $WORK/prg/<name>.prg
 asm() {
 	local dir="$1" src="$2" name="$3"
 	( cd "$dir" && 64tass --cbm-prg -I "$REPO/sdk" -o "$WORK/prg/$name.prg" "$src" >"$WORK/asm.log" 2>&1 ) \
@@ -81,10 +84,10 @@ asm() {
 echo "==> assembling"
 # Examples and tests live in files that only include the SDK.
 for f in "$REPO"/examples/gpu64_demo_*.a; do
-	b=$(basename "$f" .a); asm "$REPO/examples" "$f" "${b#gpu64_demo_}"
+	b=$(basename "$f" .a); asm "$REPO/examples" "$f" "$b"
 done
-for f in "$REPO"/tests/gpu64_*.a; do
-	b=$(basename "$f" .a); asm "$REPO/tests" "$f" "${b#gpu64_}"
+for f in "$REPO"/tests/gpu64_test_*.a; do
+	b=$(basename "$f" .a); asm "$REPO/tests" "$f" "$b"
 done
 # Games, in a scratch copy: no developer tune, no generated leftovers.
 for g in nighthawk quake stunts; do
@@ -95,58 +98,40 @@ for g in nighthawk quake stunts; do
 done
 GPU64_ROOT="$REPO" "$PY" "$WORK/src/stunts/gen_stunt.py" >/dev/null
 for f in "$WORK"/src/*/gpu64_demo_*.a; do
-	b=$(basename "$f" .a); asm "$(dirname "$f")" "$f" "${b#gpu64_demo_}"
+	b=$(basename "$f" .a); asm "$(dirname "$f")" "$f" "$b"
 done
-cp "$WORK/src/stunts/stunts.reu" "$WORK/sd/REU/stunts.reu"
+DATA=(--data "$WORK/src/stunts/stunts.reu")
 if [ "$WITHQUAKE" = 1 ]; then
 	[ -f "$REPO/build/quake.reu" ] || { echo "error: build/quake.reu missing (tools/gen_quakelevel.py + pack_levels.py)" >&2; exit 1; }
-	cp "$REPO/build/quake.reu" "$WORK/sd/REU/quake.reu"
+	DATA+=(--data "$REPO/build/quake.reu")
 else
 	echo "note: quake.reu NOT included (pass --with-quake-data to include it)"
 fi
 
-# ---- disk images ------------------------------------------------------
-# mkd64 <image> <title> <prg names...> : each program goes on as UPPERCASE name
-mkd64() {
-	local img="$1" title="$2"; shift 2
-	local args=(-format "$title,gp" d64 "$OUT/$img")
-	for n in "$@"; do
-		[ -f "$WORK/prg/$n.prg" ] || { echo "error: missing $n.prg for $img" >&2; exit 1; }
-		local up; up=$(echo "$n" | tr 'a-z' 'A-Z' | tr -c 'A-Z0-9\n' '-' | cut -c1-16)
-		args+=(-write "$WORK/prg/$n.prg" "$up")
-	done
-	c1541 "${args[@]}" >"$WORK/c1541.log" 2>&1 || { cat "$WORK/c1541.log"; echo "error: $img (disk full?)" >&2; exit 1; }
-	echo "    $img: $# programs"
-}
-echo "==> disk images"
-EX=(hello text80 palette sprites bounce rotate matrix cube raycast walls sectors)
-mkd64 gpu64-examples.d64  "gpu64 examples" "${EX[@]}"
-mkd64 gpu64-nighthawk.d64 "gpu64 nighthawk" nighthawk
-mkd64 gpu64-stunts.d64    "gpu64 stunts"    stunt
-mkd64 gpu64-quake.d64     "gpu64 quake"     quake quake3d level game
-PROBES=()
-for f in "$WORK"/prg/*.prg; do
-	b=$(basename "$f" .prg)
-	case " ${EX[*]} nighthawk stunt quake quake3d level game " in *" $b "*) ;; *) PROBES+=("$b");; esac
-done
-# The probes may not all fit on one disk (664 blocks): split in two.
-half=$(( (${#PROBES[@]} + 1) / 2 ))
-mkd64 gpu64-probes-1.d64 "gpu64 probes 1" "${PROBES[@]:0:$half}"
-mkd64 gpu64-probes-2.d64 "gpu64 probes 2" "${PROBES[@]:$half}"
+# ---- the gpu64/ folder, both flavours -----------------------------------
+echo "==> layout"
+"$REPO/tools/layout.sh" "$WORK/sd/RAD_PRG" prg --prg-dir "$WORK/prg" "${DATA[@]}"
+"$REPO/tools/layout.sh" "$WORK/disks" d64 --prg-dir "$WORK/prg" "${DATA[@]}"
+( cd "$WORK/disks" && zip -qr "$OUT/gpu64-$VERSION-disks.zip" gpu64 )
 
 # ---- SD card overlay --------------------------------------------------
 echo "==> SD card"
-# RAD_PRG holds everything, under the names the tree uses.
-for f in "$WORK"/prg/*.prg; do
-	b=$(basename "$f" .prg)
-	case "$b" in test_*|probe_*|3d_*|api_demo|ladder_test|loop_test|mirror_probe|trigger_pattern|vblank_demo) n="gpu64_$b";; *) n="gpu64_demo_$b";; esac
-	cp "$f" "$WORK/sd/RAD_PRG/$n.prg"
-done
 cp "$OUT/kernel_rad.img" "$WORK/sd/kernel_rad.img"
+cp "$REPO/docs/guide/c64u-gpu64.json" "$WORK/sd/c64u-gpu64.json"
 cat > "$WORK/sd/GPU64-README.txt" <<TXT
 gpu64 $VERSION
-Programs are in RAD_PRG/, game data in REU/, firmware is kernel_rad.img.
-In the RAD menu press T until it reads REU, then pick a program.
+Programs are in RAD_PRG/gpu64/, firmware is kernel_rad.img. A game's .reu
+(its data) sits next to its .prg; the game loads it by itself.
+gpu64 starts by itself on an original C64 and on a C64 Ultimate.
+Original C64: press the cartridge button for the RAD menu, open gpu64/.
+C64 Ultimate: this card needs only kernel_rad.img. Unzip
+gpu64-$VERSION-disks.zip onto the C64U's SD card or USB stick (each game's
+.reu stays next to its .d64), MOUNT a .d64 (not Run, not Mount & Run: those
+switch the cartridge port off), then LOAD"*",8,1 and RUN. Before a game's
+first start, load its .reu into the C64U's REU (file browser: RETURN on the .reu, "Load
+in to REU"); the game
+copies it onto this card, and later starts need no REU step. Settings in
+docs/guide/install.md; c64u-gpu64.json applies them over the C64U's REST API.
 https://github.com/<you>/gpu64
 TXT
 if [ -n "$SDBASE" ]; then

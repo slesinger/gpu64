@@ -22,14 +22,20 @@
 ;      THE WHOLE PROTOCOL, IN FOUR LINES
 ;
 ;              lda #0
-;              sta CMD_HI      ; class 0 -- sticky, so once per program
-;              #argb 0, 6      ; stage arguments, any order
-;              #cmd OP_CLEAR   ; the write to CMD_LO fires the command
+;              sta CLASS       ; class 0 -- sticky, so once per program
+;              #argb 0, 6      ; stream the arguments, ARG0 first
+;              #cmd OP_CLEAR   ; the write to FIRE fires the command
 ;
-;      The write to CMD_LO halts the C64 until the command has finished, so
+;      The write to FIRE halts the C64 until the command has finished, so
 ;      there is nothing to poll and nothing to wait for. Read ERRCODE after
 ;      it if you want to know how it went; every dispatch writes it, so a
 ;      stale value can never look like a fresh failure.
+;
+;      Arguments are a STREAM: each write to DATA lands in the next ARG
+;      slot, FIRE starts the next command back at ARG0, and a command whose
+;      stream is short is refused with ERR_ARG_COUNT instead of running.
+;      The macros below take the slot number anyway and check at assembly
+;      time that you are writing them in order; see "Argument staging".
 ;
 ;      Copyright (c) 2026 Honza Slesinger
 ;
@@ -40,20 +46,25 @@
 ;
 
 ; ----------------------------------------------------------------------
-; The register window. gpu64 owns $DF50-$DFFF in IO2; the REU keeps
-; $DF00-$DF0A and IO1 ($DE00-$DEFF) is untouched.
+; The register port: seven registers at $DFD8-$DFDE in IO2. Each address
+; is one register to write and another to read. The REU keeps
+; $DF00-$DF0A; on a C64 Ultimate everything else in IO2 belongs to its
+; REU and Command Interface, and gpu64 answers none of it. Ultimate Audio
+; must be off: it answers reads at $DF20-$DFFF, gpu64's included.
 ; ----------------------------------------------------------------------
 
-CMD_HI   = $df50		; class selector, sticky
-CMD_LO   = $df51		; opcode -- WRITING THIS FIRES THE COMMAND
-STATUS   = $df52		; bit0 busy, bit1 error, bit2 vblank, bit3 armed
-ERRCODE  = $df53		; result of the last dispatch
-ID_LO    = $df54
-ID_HI    = $df55
-ARG      = $df56		; ARG0..ARG15 = $df56..$df65
-SEQ      = $df67		; command sequence number (see docs)
-SEQACK   = $df68		; echoes SEQ once the command has dispatched
-RESULT   = $df66		; readable; the only way to check an ARG landed
+CLASS    = $dfd8		; W class selector, sticky
+STATUS   = $dfd8		; R bit0 busy, bit1 error, bit2 vblank, bit3 armed
+DATA     = $dfd9		; W next argument byte: ARG[ptr], then ptr+1
+RESULT   = $dfd9		; R low byte of the last command's result
+SEQ      = $dfda		; W command sequence number (see docs)
+SEQACK   = $dfda		; R echoes SEQ once the command has dispatched
+FIRE     = $dfdb		; W opcode -- WRITING THIS FIRES THE COMMAND
+ERRCODE  = $dfdb		; R result of the last dispatch
+PTR      = $dfdc		; W move the stream pointer to ARG n (0-15)
+COUNT    = $dfdc		; R where the stream pointer is now
+ID_LO    = $dfdd		; RW resource/node id, sticky
+ID_HI    = $dfde
 
 ST_BUSY		= $01
 ST_ERROR	= $02
@@ -119,7 +130,7 @@ OP_FLT_TRANSPOSE = $94
 OP_FLT_IDENTITY	= $95
 OP_FLT_INVERSE	= $96
 
-; --- class 2 opcodes -- the raster layer (CMD_HI = 2) ------------------
+; --- class 2 opcodes -- the raster layer (CLASS = 2) ------------------
 ; Columns, spans and scaled sprites: the primitives a Doom-shaped renderer
 ; needs. See docs/api_design.md, "Class 2 opcodes".
 R2_RESET	= $00
@@ -196,10 +207,10 @@ R2_POLY_MASKED	 = $01
 R2_POLY_FLATLIT	 = $02
 R2_POLY_TWOSIDED = $04		; no backface cull: drawn from either side
 
-; --- class 1 opcodes -- the 3D scene (CMD_HI = 1) ----------------------
+; --- class 1 opcodes -- the 3D scene (CLASS = 1) ----------------------
 ; Prefixed C1_ because class 2 reuses the same numbers for other things.
-; The destructive four (SCENE_RESET, LOOP_STOP, DESTROY_NODE, FREE_RESOURCE)
-; need ARG15 = C1_KEY on the same dispatch; see docs/class1-3d-mesh-reference.md.
+; The destructive ones (SCENE_RESET, LOOP_STOP, DESTROY_NODE, FREE_RESOURCE,
+; LOAD_LEVEL, LOAD_PACK) need ARG15 = C1_KEY on the same dispatch; see docs/class1-3d-mesh-reference.md.
 C1_KEY			= $a5
 C1_SCENE_RESET		= $00
 C1_SET_VIEWPORT		= $01
@@ -214,6 +225,8 @@ C1_ARENA_STATUS		= $09
 C1_UPLOAD_MESH		= $10
 C1_UPLOAD_TEXTURE	= $11
 C1_FREE_RESOURCE	= $12
+C1_LOAD_PACK		= $18		; keyed: the data file next to the program into REU space
+C1_PACK_CACHE		= $19		; checked ($D0|10): C64U, copy that file onto gpu64's card
 C1_CREATE_OBJECT	= $20
 C1_CREATE_CAMERA	= $21
 C1_DESTROY_NODE		= $22
@@ -233,13 +246,15 @@ C1_GET_TRANSFORM	= $36
 C1_CLEAR_VIEWPORT	= $40
 C1_DRAW_MESH		= $41
 C1_DRAW_NODE		= $42
+C1_PACK_DONE		= $ff		; LOAD_PACK's RESULT once the file is in
 
 ; Fire a class 1 command, selecting the class first.
 cmdc1	.macro	op
 	lda #1
-	sta CMD_HI
+	sta CLASS
 	lda #\op
-	sta CMD_LO
+	sta FIRE
+gpuAP	::= 0
 	.endm
 
 ; texid 0 in a record is not an error: it means "solid colour", the palette
@@ -260,6 +275,7 @@ ERR_QUEUE_FULL	= $09
 ERR_BAD_ID	= $0a		; class 2: a texture id of 0, past 255, or dead
 ERR_NO_CAMERA	= $0b		; class 1: the scene has no active camera
 ERR_WORKER_TIMEOUT = $0c
+ERR_ARG_COUNT	= $0d		; the argument stream was short: a DATA write was lost
 
 ; --- geometry and spaces -----------------------------------------------
 FB_W		= 320
@@ -313,61 +329,103 @@ SCREEN   = $0400
 SRC      = $fb
 DST      = $fd
 
-; ----------------------------------------------------------------------
+;----------------------------------------------------------------------
 ; Argument staging.
 ;
-; ARG registers are write-only and are NOT cleared between commands. Every
-; opcode reads exactly the byte count its table row lists and never looks
-; past it -- so leftovers cannot leak in, but you must stage every byte the
-; opcode reads, every time. These macros make an argument block read top to
-; bottom in the same order the reference lists it.
+; The arguments are a stream. Each write to DATA stores one byte in the
+; next ARG slot; FIRE dispatches and puts the stream back at ARG0 with
+; every slot cleared. Every opcode reads exactly the byte count its table
+; row lists, and FIRE refuses the command with ERR_ARG_COUNT unless all of
+; those bytes arrived since the previous FIRE -- so you send every byte
+; the opcode reads, every time, ARG0 first. A write the bus drops is then
+; caught instead of executing on shifted bytes.
+;
+; These macros keep the slot number so an argument block still reads top
+; to bottom in the reference's order, and they check it: gpuAP is where
+; the assembler believes the stream is, and a macro whose slot is not the
+; next one stops the build. The check follows the SOURCE, not the run, so:
+;
+;   #argat n    moves the stream to ARG n at run time (one write to PTR)
+;               -- for skipping slots, e.g. straight to a key in ARG15
+;   #argsync n  tells the check the stream is at n here, writing nothing
+;               -- at a label that is reached with a stream already begun
+;
+; Every #cmd* macro resets the check to 0, as FIRE resets the stream. A
+; bare `sta FIRE` does not -- follow it with #argsync 0.
 ; ----------------------------------------------------------------------
+
+gpuAP	:= 0
+
+; The assembly-time order check every staging macro makes.
+argchk	.macro	off
+	.if (\off) != gpuAP
+	.error "gpu64: ARG", format("%d", \off), " written out of order -- the stream is at ARG", format("%d", gpuAP), " (use #argat or reorder)"
+	.endif
+	.endm
+
+argat	.macro	off
+	lda #\off
+	sta PTR
+gpuAP	::= \off
+	.endm
+
+argsync	.macro	off
+gpuAP	::= \off
+	.endm
 
 ; One byte of argument.
 argb	.macro	off, val
+	#argchk \off
 	lda #\val
-	sta ARG+\off
+	sta DATA
+gpuAP	::= \off + 1
 	.endm
 
 ; A 16-bit argument, low byte first as a 6502 expects. Coordinates are
 ; signed; w/h are unsigned.
 argw	.macro	off, val
+	#argchk \off
 	lda #<(\val)
-	sta ARG+\off
+	sta DATA
 	lda #>(\val)
-	sta ARG+\off+1
+	sta DATA
+gpuAP	::= \off + 2
 	.endm
 
 ; The 6-byte blob descriptor -- space, 24-bit address, 16-bit length. Bulk
-; data never crosses the register window byte by byte: you say where the
+; data never crosses the register port byte by byte: you say where the
 ; bytes already live and gpu64 fetches them itself. The same descriptor is
 ; also a destination, for the commands that hand data back.
 argblob	.macro	off, space, addr, len
+	#argchk \off
 	lda #\space
-	sta ARG+\off
+	sta DATA
 	lda #<(\addr)
-	sta ARG+\off+1
+	sta DATA
 	lda #>(\addr)
-	sta ARG+\off+2
+	sta DATA
 	lda #0
-	sta ARG+\off+3
+	sta DATA
 	lda #<(\len)
-	sta ARG+\off+4
+	sta DATA
 	lda #>(\len)
-	sta ARG+\off+5
+	sta DATA
+gpuAP	::= \off + 6
 	.endm
 
 ; The 4-byte compact descriptor the math opcodes use: no length, because
 ; the dimensions and the element size already imply it.
 argcd	.macro	off, space, addr
+	#argchk \off
 	lda #\space
-	sta ARG+\off
+	sta DATA
 	lda #<(\addr)
-	sta ARG+\off+1
+	sta DATA
 	lda #>(\addr)
-	sta ARG+\off+2
+	sta DATA
 	lda #0
-	sta ARG+\off+3
+	sta DATA
+gpuAP	::= \off + 4
 	.endm
 
 
@@ -376,8 +434,9 @@ argcd	.macro	off, space, addr
 ; Class 1 staging.
 ;
 ; Class 1 addresses a node or a resource through ID_LO/ID_HI, which is a
-; 16-bit register pair of its own and NOT part of the ARG window -- so an
-; id is staged with #id16 and everything else with the macros above.
+; 16-bit register pair of its own and NOT part of the argument stream -- so
+; an id is staged with #id16, at any point before FIRE, and everything else
+; with the macros above. ID is sticky: it keeps its value across commands.
 ; ----------------------------------------------------------------------
 
 id16	.macro	val
@@ -393,14 +452,16 @@ id16	.macro	val
 ; world, where DRAW_MESH's immediate-mode offset only ever had to reach
 ; across one model.
 arg1616	.macro	off, val
+	#argchk \off
 	lda #0
-	sta ARG+\off
+	sta DATA
 	lda #<(\val)
-	sta ARG+\off+1
+	sta DATA
 	lda #>(\val)
-	sta ARG+\off+2
+	sta DATA
 	lda #(((\val) < 0) ? $ff : $00)
-	sta ARG+\off+3
+	sta DATA
+gpuAP	::= \off + 4
 	.endm
 
 ; ----------------------------------------------------------------------
@@ -469,7 +530,7 @@ txtup	.macro	plane, first, addr, len, space=SPACE_C64
 ; Class 2 record staging.
 ;
 ; These write a 16-byte record into a batch array in your own RAM -- they
-; do NOT touch the ARG window. A batch is built once and then handed to
+; do NOT touch the argument stream. A batch is built once and then handed to
 ; gpu64 as a single command, which is the entire point of the class: 800
 ; primitives cost one dispatch, not 800.
 ;
@@ -749,6 +810,7 @@ r2world	.macro	addr, count, first=0
 r2drawworld .macro first, count, key=0
 	#argw 0, \first
 	#argw 2, \count
+	#argat 9			; ARG4-8 are not read; the key is
 	#argb 9, \key
 	.endm
 
@@ -777,34 +839,66 @@ r2batch	.macro	addr, count, flags=0, key=0
 ; Fire the command. This is the write that halts the C64 and does the work.
 cmd	.macro	op
 	lda #\op
-	sta CMD_LO
+	sta FIRE
+gpuAP	::= 0
 	.endm
 
-; The same, for a class 2 (raster) command. CMD_HI is sticky, so strictly a
+; The same, for a class 2 (raster) command. CLASS is sticky, so strictly a
 ; demo only has to write it when the class changes -- this writes it every
 ; time, which costs one store and removes a whole category of bookkeeping
 ; bug from a program that interleaves classes.
 cmd2	.macro	op
 	lda #2
-	sta CMD_HI
+	sta CLASS
 	lda #\op
-	sta CMD_LO
+	sta FIRE
+gpuAP	::= 0
 	.endm
 
 ; And back to class 0.
 cmd0	.macro	op
 	lda #0
-	sta CMD_HI
+	sta CLASS
 	lda #\op
-	sta CMD_LO
+	sta FIRE
+gpuAP	::= 0
 	.endm
 
 ; A 16-bit value staged from a variable rather than a constant.
 argwv	.macro	off, var
+	#argchk \off
 	lda \var
-	sta ARG+\off
+	sta DATA
 	lda \var+1
-	sta ARG+\off+1
+	sta DATA
+gpuAP	::= \off + 2
+	.endm
+
+; Store A, X or Y as ARG n -- for a value computed at run time. The slot
+; is checked like every other staging macro; the store goes to DATA.
+stad	.macro	off
+	#argchk \off
+	sta DATA
+gpuAP	::= \off + 1
+	.endm
+
+stxd	.macro	off
+	#argchk \off
+	stx DATA
+gpuAP	::= \off + 1
+	.endm
+
+styd	.macro	off
+	#argchk \off
+	sty DATA
+gpuAP	::= \off + 1
+	.endm
+
+; Fire whatever opcode is in A. Same as #cmd, for a computed opcode.
+; (Not `fire`: 64tass symbols ignore case, and FIRE is the register.)
+fireop	.macro
+	sta FIRE
+gpuAP	::= 0
 	.endm
 
 ; ----------------------------------------------------------------------

@@ -15,7 +15,9 @@ the on-screen log overlay, cache behaviour, and anything about timing beyond
 """
 
 import math
+import os
 import struct
+import sys
 
 import gpu64font
 from gpu64class1 import Class1Mixin, ST_FRAME_READY
@@ -61,6 +63,7 @@ ERR_BUSY = 0x07
 ERR_OUT_OF_MEMORY = 0x08
 ERR_QUEUE_FULL = 0x09
 ERR_BAD_ID = 0x0A
+ERR_ARG_COUNT = 0x0D
 
 # gpu64 (2026-09-10): the one-shot key destructive opcodes carry, and the ARG
 # it rides in. See Source/Firmware/gpu64_api.h -- the firmware spends ARG15 on
@@ -113,16 +116,49 @@ ST_ERROR = 0x02
 ST_VB_PEND = 0x04
 ST_VB_ARMED = 0x08
 
-# $DF50-$DF68 since 2026-09-27 (was $DF0B-$DF23), off the Ultimate's
-# Command Interface at $DF1B-$DF1F. $DF0B-$DF4F answers nothing: the firmware
-# neither drives a read nor acts on a write there. See gpu64_api.h.
+# The compact port, $DFD8-$DFDE since 2026-11-17 (it was $DF50-$DF68).
+# Seven registers; the 16 ARG bytes are a stream through DATA. See
+# Source/Firmware/gpu64_api.h for the map and dev/compact_port_design.md for
+# why. Everything in IO2 outside $DF00-$DF0A and the port answers nothing.
 REG_REU_LAST = 0x0A
-REG_CMD_HI, REG_CMD_LO = 0x50, 0x51
-REG_STATUS, REG_ERRCODE = 0x52, 0x53
-REG_ID_LO, REG_ID_HI = 0x54, 0x55
-REG_ARG0, REG_ARG15 = 0x56, 0x65
-REG_RESULT = 0x66
-REG_SEQ, REG_SEQACK = 0x67, 0x68
+REG_CLASS, REG_DATA, REG_SEQ, REG_FIRE = 0xD8, 0xD9, 0xDA, 0xDB
+REG_PTR, REG_ID_LO, REG_ID_HI = 0xDC, 0xDD, 0xDE
+REG_STATUS, REG_RESULT, REG_SEQACK, REG_ERRCODE = 0xD8, 0xD9, 0xDA, 0xDB
+REG_COUNT = 0xDC
+PORT_FIRST, PORT_LAST = 0xD8, 0xDE
+ARG_SLOTS = 32
+
+
+def in_port(off):
+    return PORT_FIRST <= off <= PORT_LAST
+
+
+# gpu64_api.cpp's argument-stream lengths, s_Len0/1/2: bytes each opcode
+# reads, so slots 0..n-1 must have been written since the previous FIRE.
+# Keep in step with the firmware and with docs/api/.
+_ARG_LEN = {
+    0: {0x02: 1, 0x04: 1, 0x05: 1, 0x06: 6, 0x07: 1, 0x08: 1, 0x0A: 6,
+        0x0C: 4, 0x10: 1, 0x20: 5, 0x21: 9, 0x22: 9, 0x23: 9, 0x30: 4,
+        0x31: 8, 0x40: 14, 0x41: 15, 0x42: 14, 0x50: 1, 0x51: 2, 0x52: 5,
+        0x53: 11, 0x54: 9, 0x55: 1, 0x56: 3, 0x57: 7,
+        0x80: 15, 0x81: 14, 0x82: 14, 0x83: 12, 0x84: 10, 0x85: 5, 0x86: 9,
+        0x90: 15, 0x91: 14, 0x92: 14, 0x93: 14, 0x94: 10, 0x95: 5, 0x96: 9},
+    1: {0x01: 8, 0x02: 6, 0x03: 7, 0x05: 1, 0x06: 1, 0x10: 12, 0x11: 8,
+        0x13: 6, 0x15: 6, 0x16: 6, 0x18: 12, 0x19: 10, 0x1A: 6, 0x1C: 1, 0x20: 2, 0x24: 1,
+        0x25: 2, 0x27: 5, 0x28: 3, 0x30: 12, 0x31: 6, 0x32: 6, 0x33: 6,
+        0x34: 6, 0x35: 2, 0x36: 6, 0x41: 14, 0x6C: 6},
+    2: {0x01: 8, 0x02: 7, 0x03: 6, 0x04: 1, 0x05: 15, 0x06: 8, 0x07: 11,
+        0x08: 10, 0x10: 11, 0x12: 8, 0x13: 8, 0x14: 10, 0x20: 10, 0x21: 9,
+        0x22: 15, 0x23: 10, 0x24: 10, 0x25: 10, 0x26: 10},
+}
+
+
+def arg_mask(cls, op):
+    """gpu64_apiArgMask(): the slots FIRE requires."""
+    if cls == 2 and op == 0x27:
+        return 0x020F                   # DRAW_WORLD: ARG0-3 and the key in ARG9
+    n = _ARG_LEN.get(cls, {}).get(op, 0)
+    return (1 << n) - 1
 
 
 def s16(v):
@@ -293,7 +329,15 @@ class Gpu64Model(Class1Mixin):
         self.strict = False
         self.strict_refused = 0
         self.strict_refused_ops = {}
-        self.arg = [0] * 16
+        self.arg = [0] * ARG_SLOTS
+        # The argument stream (gpu64_api.h): DATA stores at ptr and sets
+        # that bit of mask; FIRE requires arg_mask() of them and resets both.
+        self.ptr = 0
+        self.mask = 0
+        self.arg_count_refused = 0
+        self.arg_count_refused_ops = {}
+        self.stream_short = False       # trailing_check() saw a lost byte
+        self.trailing_checks = 0        # check pairs moved to ARG14/15
 
         self.pages = [bytearray(FB_W * FB_H) for _ in range(FB_PAGES)]
         self.draw_page = 0
@@ -518,7 +562,16 @@ class Gpu64Model(Class1Mixin):
     def read_reg(self, off):
         if off <= REG_REU_LAST:
             return self.reu_read(off)
-        if off < REG_CMD_HI:
+        # gpu64_sniff.h's constant registers (GPU64_SNIFF_ENABLED builds).
+        if off == 0x6A:
+            return 0xA5
+        if off == 0x6B:
+            return 0x5A
+        if off == 0x6C:
+            return self.sniff_syncs & 0xFF
+        if off == 0x6D:
+            return self.sniff_datas & 0xFF
+        if not in_port(off):
             return 0xFF                     # nobody drives it: a floating bus
         self.reg_reads += 1
         if off == REG_STATUS:
@@ -529,16 +582,11 @@ class Gpu64Model(Class1Mixin):
             return self.result
         if off == REG_SEQACK:
             return self.seqack
-        # gpu64_sniff.h's constant registers (GPU64_SNIFF_ENABLED builds).
-        if off == 0x6A:
-            return 0xA5
-        if off == 0x6B:
-            return 0x5A
-        if off == 0x6C:
-            return self.sniff_syncs & 0xFF
-        if off == 0x6D:
-            return self.sniff_datas & 0xFF
-        return 0xFF
+        if off == REG_COUNT:
+            return self.ptr
+        if off == REG_ID_LO:
+            return self.ident[0]
+        return self.ident[1]
 
     # --- fault injection (runsim.py --bus-fault) ------------------------
     # An access the polling loop DID service, at an address it sampled
@@ -550,6 +598,10 @@ class Gpu64Model(Class1Mixin):
     # every register in $50-$68 out of the window.
     def read_reg_missampled(self, off):
         bad = (off | 0x80) & 0xFF
+        if bad == off:
+            # The port's high nibble is $D: A7 is already set, so a
+            # half-switched multiplexer cannot move it. Nothing happened.
+            return self.read_reg(off)
         self.reg_reads += 1
         self.reg_reads_bad += 1
         self.last_bad_addr = bad
@@ -559,6 +611,9 @@ class Gpu64Model(Class1Mixin):
 
     def write_reg_missampled(self, off, val):
         bad = (off | 0x80) & 0xFF
+        if bad == off:
+            self.write_reg(off, val)        # as read_reg_missampled()
+            return
         self.reg_writes += 1
         self.pending_writes += 1
         self.reg_writes_bad += 1
@@ -576,30 +631,74 @@ class Gpu64Model(Class1Mixin):
         if off <= REG_REU_LAST:
             self.reu_write(off, val)
             return
-        if off < REG_CMD_HI:
+        if off == 0x6E:                     # gpu64_sniff.h SNIFF_SYNC
+            self.sniff_syncs += 1
+            return
+        if off == 0x6F:                     # gpu64_sniff.h SNIFF_DATA
+            self.sniff_datas += 1
+            return
+        if not in_port(off):
             return                          # not ours, not REU's
-        # Every write into the gpu64 window, counted for its own sake: what a
+        # Every write into the gpu64 port, counted for its own sake: what a
         # command costs the C64 is these, not the dispatch. Comparing an
         # immediate-mode demo with a retained one is a comparison of this
         # number per frame.
         self.reg_writes += 1
         self.pending_writes += 1
-        if off == REG_CMD_HI:
+        if off == REG_DATA:
+            p = self.ptr
+            self.arg[p] = val
+            self.mask |= 1 << p
+            self.ptr = (p + 1) & (ARG_SLOTS - 1)
+        elif off == REG_FIRE:
+            self.fire(val)
+        elif off == REG_CLASS:
             self.cmd_hi = val
-        elif off == REG_CMD_LO:
-            self.dispatch(val)
-        elif off == REG_ID_LO:
-            self.ident[0] = val
-        elif off == REG_ID_HI:
-            self.ident[1] = val
-        elif REG_ARG0 <= off <= REG_ARG15:
-            self.arg[off - REG_ARG0] = val
         elif off == REG_SEQ:
             self.seq = val
-        elif off == 0x6E:                   # gpu64_sniff.h SNIFF_SYNC
-            self.sniff_syncs += 1
-        elif off == 0x6F:                   # gpu64_sniff.h SNIFF_DATA
-            self.sniff_datas += 1
+        elif off == REG_PTR:
+            self.ptr = val & (ARG_SLOTS - 1)
+        elif off == REG_ID_LO:
+            self.ident[0] = val
+        else:
+            self.ident[1] = val
+
+    def fire(self, op):
+        """gpu64_apiDispatch(): capture and reset the stream, dispatch,
+        then zero every slot so no byte reaches a later command."""
+        mask, ptr = self.mask, self.ptr
+        self.mask = 0
+        self.ptr = 0
+        mask = self.trailing_check(op, mask, ptr)
+        self.dispatch(op, mask, ptr)
+        for i in range(ARG_SLOTS):
+            self.arg[i] = 0
+
+    def trailing_check(self, op, mask, ptr):
+        """gpu64_api.cpp, trailingCheck(): a check pair written straight
+        after the opcode's L argument bytes -- ..., check, $D0|L -- moves to
+        ARG14/ARG15, so a checked command needs no PTR write. One byte
+        short of that (ptr == L+1 ending in the key) is a lost byte, and
+        the command is refused with ARG_COUNT."""
+        if ptr < 1:
+            return mask
+        L = arg_mask(self.cmd_hi, op).bit_length()
+        k = self.arg[ptr - 1]
+        n = k & 0x0F
+        # The length comes from the key, not the opcode, so a FIRE byte
+        # flipped into another opcode is still checked -- and refused.
+        # ptr == L is an unchecked stream whose last byte merely looks
+        # like a key.
+        if (k & 0xF0) == KEY_CHECKED and n < CHECK_ARG and ptr == n + 2 \
+                and ptr != L:
+            self.arg[CHECK_ARG] = self.arg[n]
+            self.arg[KEY_ARG] = k
+            self.arg[n] = self.arg[n + 1] = 0
+            self.trailing_checks += 1
+            return mask & ~(3 << n)
+        if L < CHECK_ARG and ptr == L + 1 and k == (KEY_CHECKED | L):
+            self.stream_short = True
+        return mask
 
     # --- argument decoding ----------------------------------------------
     def a_u16(self, i):
@@ -700,7 +799,28 @@ class Gpu64Model(Class1Mixin):
                 y0 += sy
 
     # --- dispatch ---------------------------------------------------------
-    def dispatch(self, op):
+    def _trace_dispatch(self, op):
+        """GPU64_DISPATCH_LOG=<dir>: one line per dispatch, what the C64
+        asked for -- class, opcode, ID and the 16 argument slots as they
+        stand at the write that fired it. Two builds of the same program
+        that issue the same commands produce the same file, which is how a
+        change to the register port is checked against the program's
+        intent rather than against its pictures alone."""
+        d = os.environ.get('GPU64_DISPATCH_LOG')
+        if not d:
+            return
+        f = getattr(self, '_trace_f', None)
+        if f is None:
+            name = os.path.basename(sys.argv[1]) if len(sys.argv) > 1 else 'x'
+            for o in sys.argv[2:]:
+                if o in ('--no-vblank',) or o.startswith('--chain='):
+                    name += '_' + o.strip('-').replace('=', '_').replace('/', '_')
+            f = self._trace_f = open(os.path.join(d, name + '.trace'), 'w', buffering=1)
+        f.write('%d %02x %02x%02x %s\n' % (self.cmd_hi, op, self.ident[1],
+                self.ident[0], bytes(self.arg).hex()))
+
+    def dispatch(self, op, mask=0xFFFFFFFF, ptr=0):
+        self._trace_dispatch(op)
         self.dispatches += 1
         self.c1_harvest()
         c = self.cmd_hi if self.cmd_hi in (0, 1, 2) else 3
@@ -726,6 +846,19 @@ class Gpu64Model(Class1Mixin):
         # survive into the command after it. gpu64_api.h has the contract.
         self.api_key = self.arg[KEY_ARG]
         self.arg[KEY_ARG] = 0
+        # gpu64 (2026-11-17, compact port): every byte the opcode reads must
+        # have arrived through DATA since the previous FIRE.
+        need = arg_mask(self.cmd_hi, op)
+        short, self.stream_short = self.stream_short, False
+        if mask & need != need or short:
+            self.arg_count_refused += 1
+            k = (self.cmd_hi, op)
+            self.arg_count_refused_ops[k] = \
+                self.arg_count_refused_ops.get(k, 0) + 1
+            self.result = ptr
+            self.err = ERR_ARG_COUNT
+            self.status |= ST_ERROR
+            return
         # gpu64 (2026-09-25, bench run 41): the optional per-command check,
         # ahead of every class exactly as gpu64_apiDispatch() makes it.
         if (self.api_key & 0xF0) == KEY_CHECKED:

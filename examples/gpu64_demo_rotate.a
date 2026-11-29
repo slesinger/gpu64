@@ -44,7 +44,7 @@
 ;      DESCRIPTOR for each operand -- space and a 24-bit address, with no
 ;      length, because the dimensions and the element size already say how
 ;      long it is -- and the destination is one of them. The result is in
-;      your own RAM by the time the write to CMD_LO returns.
+;      your own RAM by the time the write to FIRE returns.
 ;
 ;      One thing this demo deliberately does NOT do: rotate the shape by
 ;      multiplying it by the same small rotation every frame. That
@@ -200,9 +200,9 @@ scaleShape
 	asl a
 	tax
 	lda scaleTab,x
-	sta ARG+10
+	#stad 10
 	lda scaleTab+1,x
-	sta ARG+11			; the scalar, 8.8
+	#stad 11			; the scalar, 8.8
 	#cmd OP_MAT_SCALE
 	rts
 
@@ -240,11 +240,12 @@ lineLoop
 	lda #0				; wrap: the last line closes the shape
 +
 	jsr vertexToArg4		; next vertex -> x1,y1
+	#argsync 8			; the stream is at ARG8 after it
 	lda vi
 	and #3
 	tax
 	lda lineCol,x
-	sta ARG+8
+	#stad 8
 	#cmd OP_LINE
 	inc vi
 	lda vi
@@ -254,28 +255,30 @@ lineLoop
 
 ; A = vertex number. Leaves its screen x,y in ARG0-3.
 vertexToArg0
+	#argsync 0
 	jsr vertexScreen
 	lda sx
-	sta ARG+0
+	#stad 0
 	lda sx+1
-	sta ARG+1
+	#stad 1
 	lda sy
-	sta ARG+2
+	#stad 2
 	lda sy+1
-	sta ARG+3
+	#stad 3
 	rts
 
 ; The same, in ARG4-7.
 vertexToArg4
+	#argsync 4			; called right after vertexToArg0
 	jsr vertexScreen
 	lda sx
-	sta ARG+4
+	#stad 4
 	lda sx+1
-	sta ARG+5
+	#stad 5
 	lda sy
-	sta ARG+6
+	#stad 6
 	lda sy+1
-	sta ARG+7
+	#stad 7
 	rts
 
 ; A = vertex number -> sx, sy as 16-bit screen coordinates.

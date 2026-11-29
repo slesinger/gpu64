@@ -4,8 +4,8 @@ stunt_pics.py - stunts.reu: the game's HDMI pictures, in a level pack.
 
 The pack holds one level, named STNT, with no geometry at all: just the
 game's palette and the pictures the title draws with LEVEL_PICTURE ($1A).
-The player selects stunts.reu as the REU image in the RAD menu, with the
-PRG; gpu64 reads levels and pictures from that image and nowhere else.
+The PRG loads stunts.reu off gpu64's SD card with LOAD_PACK; gpu64 reads
+levels and pictures from that pack and nowhere else.
 
 Pictures (indices are the PIC_* the title is assembled against):
 

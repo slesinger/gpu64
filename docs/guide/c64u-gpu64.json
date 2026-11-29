@@ -1,0 +1,9 @@
+{
+  "C64 and Cartridge Settings": {
+    "Cartridge Preference": "Manual",
+    "Bus Sharing - I/O2": "Both",
+    "RAM Expansion Unit": "Enabled",
+    "REU Size": "16 MB",
+    "Map Ultimate Audio $DF20-DFFF": "Disabled"
+  }
+}

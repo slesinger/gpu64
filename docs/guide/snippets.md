@@ -92,7 +92,7 @@ start
 ```
 
 8 bytes of result (4 elements x 2 bytes, 8.8 fixed) land at `$2040` before
-the `#cmd` macro's `CMD_LO` write returns. The float32 variant is
+the `#cmd` macro's `FIRE` write returns. The float32 variant is
 identical except for `#cmd OP_MAT_MUL_FLOAT` ($90 + $00) and 16 bytes of
 result instead of 8 — every element doubles from 2 bytes to 4.
 

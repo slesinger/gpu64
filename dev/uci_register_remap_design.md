@@ -1,5 +1,9 @@
 # Register remap design: getting gpu64 off the Ultimate's UCI block
 
+> **Superseded 2026-11-17** by [compact_port_design.md](compact_port_design.md):
+> the port is now seven registers at $DFD8–$DFDE, which also coexists with
+> Ultimate Audio. The history below is kept for the mux-nibble reasoning.
+
 Coexisting with a C64 Ultimate running its Ultimate Command Interface (UCI)
 with the interface enabled is a hard requirement, not a nice-to-have. This
 records why gpu64's current register window collides with it, the address

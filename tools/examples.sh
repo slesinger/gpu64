@@ -242,14 +242,14 @@ for n in "${names[@]}"; do
 		       --key=Q:1000-1080 --key=F3:1200-1260)
 		;;
 	stunt)
-		# stunts.reu is the selected REU image: the game's meshes, fonts
-		# and track blocks come out of it. The grid countdown is 180
+		# stunts.reu is the game's data: it loads it itself with
+		# LOAD_PACK, which runsim serves from the PRG's own folder
+		# (--sd=). The grid countdown is 180
 		# frames. The autopilot (F3) then drives a lap and a half, and
 		# the last stretch is driven by hand: throttle held, a touch of
 		# steering, enough to put a car off the edge and prove the crane.
 		c1=1
-		extra=(--reu="$REPO_ROOT/games/stunts/stunts.reu"
-		       --level-slot="${STUNT_TRACK:-0}"
+		extra=(--level-slot="${STUNT_TRACK:-0}"
 		       --key=F3:190-195
 		       --key=F3:1000-1005 --key=W:1000-1500
 		       --key=A:1100-1130 --key=D:1250-1320)

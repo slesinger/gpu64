@@ -81,7 +81,7 @@ start
 ; ----------------------------------------------------------------------
 
 	lda #OP_NOP
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "NOP"
 
@@ -104,7 +104,7 @@ start
 
 	#argblob 0, SPACE_C64, INFO, 16
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "GET INFO"
 
@@ -159,21 +159,21 @@ start
 	; len below the 16 the info block needs.
 	#argblob 0, SPACE_C64, INFO, 15
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "INFO SHORT"
 
 	; space is neither 0 nor 1.
 	#argblob 0, 2, INFO, 16
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_OUT_OF_RANGE
 	#check "BAD SPACE"
 
 	; addr + len past the end of C64 RAM. No clamping, no wraparound.
 	#argblob 0, SPACE_C64, $fff8, 16
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_OUT_OF_RANGE
 	#check "ADDR OVERRUN"
 
@@ -184,7 +184,7 @@ start
 	; the default banking, so nothing is read back -- only the code matters.
 	#argblob 0, SPACE_C64, $fff0, 16
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "ADDR LIMIT"
 
@@ -202,7 +202,7 @@ start
 	#argw 0, INFO
 	#argw 2, 32
 	lda #OP_SET_DMA_WINDOW
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "DMAWIN SET"
 
@@ -216,14 +216,14 @@ start
 	; Inside the window and big enough: GET_INFO needs 16 and has 32.
 	#argblob 0, SPACE_C64, INFO, 16
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "DMAWIN INSIDE"
 
 	; One byte past the end of the window. Refused, and nothing written.
 	#argblob 0, SPACE_C64, INFO+17, 16
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_OUT_OF_RANGE
 	#check "DMAWIN OUTSIDE"
 
@@ -232,13 +232,13 @@ start
 	#argw 0, 0
 	#argw 2, 0
 	lda #OP_SET_DMA_WINDOW
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "DMAWIN OFF"
 
 	#argblob 0, SPACE_C64, INFO, 16
 	lda #OP_GET_INFO
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "DMAWIN ANY"
 
@@ -247,40 +247,40 @@ start
 ; ----------------------------------------------------------------------
 
 	lda #$0d				; gap between SET_DMA_WINDOW and CLEAR
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_OPCODE
 	#check "BAD OP 0D"
 
 	lda #$6f				; gap between READ_RECT and the math set
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_OPCODE
 	#check "BAD OP 6F"
 
 	lda #$a0				; first opcode past the math set
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_OPCODE
 	#check "BAD OP A0"
 
 	lda #$ff
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_OPCODE
 	#check "BAD OP FF"
 
-	; A class this firmware does not implement. CMD_HI is sticky, so this
+	; A class this firmware does not implement. CLASS is sticky, so this
 	; also proves it can be moved off 0 and back. Class 3 rather than 2:
 	; class 2 is the raster layer and answers opcode $00 for real.
 	lda #3
-	sta CMD_HI
+	sta CLASS
 	lda #OP_NOP
-	sta CMD_LO
+	#fireop
 	lda ERRCODE
 	#wantErr ERR_BAD_CLASS
 	#check "BAD CLASS"
 
 	lda #7
-	sta CMD_HI
+	sta CLASS
 	lda #OP_NOP
-	sta CMD_LO
+	#fireop
 	lda ERRCODE
 	#wantErr ERR_BAD_CLASS
 	#check "BAD CLASS 7"
@@ -295,22 +295,22 @@ start
 ; ----------------------------------------------------------------------
 
 	lda #$ff				; guarantee a non-OK ERRCODE
-	jsr cmd0
+	#kcmd0
 	lda #OP_NOP
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "ERR CLEARED"
 
 	; STATUS bit1 is simply ERRCODE != OK, in both directions.
 	lda #OP_NOP
-	jsr cmd0
+	#kcmd0
 	lda STATUS
 	and #ST_ERROR
 	jsr kitWantClear
 	#check "STATUS OK"
 
 	lda #$ff
-	jsr cmd0
+	#kcmd0
 	lda STATUS
 	and #ST_ERROR
 	jsr kitWantSet
@@ -325,67 +325,67 @@ start
 
 	#argb 0, 1
 	lda #OP_SET_DRAW_PAGE
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "DRAWPAGE 1"
 
 	#argb 0, 0
 	lda #OP_SET_DRAW_PAGE
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "DRAWPAGE 0"
 
 	#argb 0, 2
 	lda #OP_SET_DRAW_PAGE
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "DRAWPAGE 2"
 
 	; One past the last page. There are three now, not two.
 	#argb 0, 3
 	lda #OP_SET_DRAW_PAGE
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "DRAWPAGE 3"
 
 	#argb 0, 1
 	lda #OP_LOG_ENABLE
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "LOG ON"
 
 	#argb 0, 0
 	lda #OP_LOG_ENABLE
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "LOG OFF"
 
 	#argb 0, 2
 	lda #OP_LOG_ENABLE
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "LOG 2"
 
 	#argb 0, 2
 	lda #OP_VBLANK_ARM
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "ARM 2"
 
 	#argb 0, 2
 	lda #OP_PAGE_FLIP
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "FLIP 2"
 
 	lda #OP_VBLANK_ACK
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "VBLANK ACK"
 
 	#argb 0, 0
 	lda #OP_SET_BORDER
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "SET BORDER"
 
@@ -403,7 +403,7 @@ start
 	#argb 2, $80
 	#argb 3, $00
 	lda #OP_PAL_SET
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "PAL SET"
 
@@ -415,7 +415,7 @@ start
 	#argb 6, 0
 	#argb 7, 0
 	lda #OP_PAL_LOAD
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "PAL COUNT 0"
 
@@ -424,7 +424,7 @@ start
 	#argb 6, 100
 	#argb 7, 16
 	lda #OP_PAL_LOAD
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "PAL BAD LEN"
 
@@ -433,7 +433,7 @@ start
 	#argb 6, 250
 	#argb 7, 16
 	lda #OP_PAL_LOAD
-	jsr cmd0
+	#kcmd0
 	#wantErr ERR_BAD_ARGS
 	#check "PAL OVERRUN"
 
@@ -442,7 +442,7 @@ start
 	#argb 6, 240
 	#argb 7, 16
 	lda #OP_PAL_LOAD
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "PAL LIMIT"
 
@@ -450,7 +450,7 @@ start
 	#argb 6, 100
 	#argb 7, 16
 	lda #OP_PAL_LOAD
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "PAL LOAD"
 
@@ -459,7 +459,7 @@ start
 ; ----------------------------------------------------------------------
 
 	lda #OP_RESET_STATE
-	jsr cmd0
+	#kcmd0
 	#wantOk
 	#check "RESET STATE"
 
@@ -471,7 +471,7 @@ start
 	; Restore the palette entries this program moved, so a suite run leaves
 	; the display in the state the next program expects.
 	lda #OP_RESET_STATE
-	jsr cmd0
+	#kcmd0
 
 	jmp kitFinish
 

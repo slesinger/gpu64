@@ -7,18 +7,16 @@ per-class reference files — see [README.md](../README.md) for the map.
 
 ## Register map
 
-gpu64's registers are `$DF50`–`$DF68` in IO2 (REU keeps `$DF00`–`$DF0A`;
-`$DF0B`–`$DF4F` is left to other hardware; IO1, `$DE00`–`$DEFF`, is
-untouched).
+gpu64 is seven registers at `$DFD8`–`$DFDE` in IO2 (REU keeps
+`$DF00`–`$DF0A`; the rest of IO2 is left to other hardware; IO1,
+`$DE00`–`$DEFF`, is untouched).
 
-**On a C64 Ultimate**, enable only the external cartridge on the
-cartridge bus; with other bus options on, gpu64 sees none of the C64's
-register accesses. **On any Ultimate** (C64 Ultimate, Ultimate 64,
-1541 Ultimate) gpu64 coexists with the
-Ultimate's Command Interface (`$DF1B`–`$DF1F`, fine to leave enabled), but two
-other Ultimate features must be **off**: its own REU emulation (gpu64 provides
-the REU at `$DF00`–`$DF0A`) and *Map Ultimate Audio `$DF20`-`$DFFF`*, which
-covers gpu64's registers. If the HDMI boot log is still showing after your
+**On a C64 Ultimate** gpu64 does not answer `$DF00`–`$DF0A` at all: the
+C64U's own REU is the REU. The cartridge detects the machine by itself. The
+C64U settings gpu64 needs (and a disclaimer) are in
+[install.md](install.md#c64-ultimate-settings). gpu64 coexists with the
+Ultimate's Command Interface (`$DF1C`–`$DF1F`). *Ultimate Audio* must not be
+mapped: at `$DF20`-`$DFFF` it answers reads of gpu64's registers. If the HDMI boot log is still showing after your
 program has started, no command has reached gpu64. Run
 `gpu64_probe_ultimate.prg`: its VERDICT line says whether the machine's I/O2
 routing or the bus timing is at fault.
@@ -29,21 +27,20 @@ limits how much the Pi's rendering core writes between pauses: smaller is
 slower to render but gives the C64 bus more margin. The picture is identical at
 every setting.
 
-| Register | Address | Purpose |
+Each address means one thing written and another read:
+
+| Address | Write | Read |
 |---|---|---|
-| `CMD_HI` | $DF50 | Selects the opcode class. Sticky — set once, then fire many opcodes in that class. |
-| `CMD_LO` | $DF51 | Write an opcode number here to dispatch it. This is the write that halts the C64 until the command completes. |
-| `STATUS` | $DF52 | bit0 busy, bit1 error, bit2 vblank-pending, bit3 vblank-IRQ-armed |
-| `ERRCODE` | $DF53 | Written by every dispatch, success or failure — see [error-codes.md](../api/error-codes.md) |
-| `ID` | $DF54–$DF55 | 16-bit resource id, for opcodes that create or reference one (textures, meshes, nodes...) |
-| `ARG0`–`ARG15` | $DF56–$DF65 | 16-byte argument block for the opcode about to fire |
-| `RESULT` | $DF66 | Low byte of the last command's result, per opcode |
-| `SEQ` | $DF67 | Sequence number you write before `CMD_LO`, $01–$FE |
-| `SEQACK` | $DF68 | The `SEQ` of the last command that actually dispatched |
+| $DFD8 | `CLASS` — selects the opcode class. Sticky: set once, then fire many opcodes in that class. | `STATUS` — bit0 busy, bit1 error, bit2 vblank-pending, bit3 vblank-IRQ-armed |
+| $DFD9 | `DATA` — the next argument byte of the command about to fire | `RESULT` — low byte of the last command's result, per opcode |
+| $DFDA | `SEQ` — sequence number you write before `FIRE`, $01–$FE | `SEQACK` — the `SEQ` of the last command that actually dispatched |
+| $DFDB | `FIRE` — write an opcode number here to dispatch it. This is the write that halts the C64 until the command completes. | `ERRCODE` — written by every dispatch, success or failure; see [error-codes.md](../api/error-codes.md) |
+| $DFDC | `PTR` — jump the argument stream to slot `n` | `COUNT` — the slot the stream is at |
+| $DFDD–$DFDE | `ID_LO`/`ID_HI` — 16-bit resource id, for opcodes that create or reference one (textures, meshes, nodes...). Sticky. | the same id, read back |
 
 ## What a command costs the C64
 
-Writing `CMD_LO` halts the 6502 — like an REU transfer — until gpu64
+Writing `FIRE` halts the 6502 — like an REU transfer — until gpu64
 finishes the command and writes `ERRCODE`. Most opcodes return in well
 under a millisecond. Two are different and must not be called in a
 per-frame loop: `VBLANK_SYNC` and `VBLANK_ARM` (when arming) can each halt
@@ -51,17 +48,25 @@ for up to a full frame, because they wait on a real vertical sync.
 
 ## Issuing a command
 
-1. Set `CMD_HI` if you're not already in the right class (it's sticky, so
+1. Set `CLASS` if you're not already in the right class (it's sticky, so
    skip this if the last command you sent was in the same class).
-2. Stage the opcode's `ARG` bytes. Staging order is free — write them in
-   whatever order is convenient. `ARG` registers are write-only and are
-   **not** cleared between commands, so an opcode with fewer arguments than
-   the last one you sent will still see old bytes in the ones it doesn't
-   use — harmless, since it only reads what it's documented to read, but
-   don't rely on `ARG` registers reading back as zero.
-3. Write the opcode number to `CMD_LO`. The C64 halts here.
+2. Write the opcode's argument bytes to `DATA`, `ARG0` first. Each write
+   stores one byte and moves on to the next slot. To skip slots — an opcode
+   that reads `ARG9` but not `ARG4-8` — write the slot number to `PTR` and
+   carry on from there.
+3. Write the opcode number to `FIRE`. The C64 halts here.
 4. When it resumes, `ERRCODE` holds the result. `STATUS` bit1 is just
    `ERRCODE != OK`, for a one-instruction check.
+
+`FIRE` empties the stream: the next `DATA` write is `ARG0` again, and every
+argument byte reads as 0 until written. Every byte an opcode reads must
+arrive through `DATA` since the last `FIRE`; if one is missing — the bus
+occasionally loses a write — the command is refused with `ARG_COUNT` ($0D)
+and does nothing. To retry, write its arguments again, then `FIRE`.
+
+The SDK macros in `sdk/gpu64.inc` (`#argb`, `#argw`, `#argblob`, `#cmd`)
+write `DATA` for you and stop the build if a command's bytes are written
+out of order — see [the argument stream](../api/overview.md#the-argument-stream).
 
 ## Blob descriptor
 
@@ -73,9 +78,16 @@ implied by other arguments (`BLIT`, `UPLOAD_TEXTURE`, `GET_INFO`, ...).
 
 | Offset | Size | Contents |
 |---|---|---|
-| 0 | 1 | `space`: 0 = C64 RAM, 1 = REU |
+| 0 | 1 | `space`: 0 = C64 RAM, 1 = gpu64's REU space (see below) |
 | 1 | 3 | `addr`, 24-bit |
 | 4 | 2 | `len`, 16-bit |
+
+**REU space** is gpu64's own 16 MB, filled by `LOAD_PACK` from its SD card.
+On an original C64 it is also the REU the C64 sees at `$DF00`, so the C64
+can DMA into it too. On a C64 Ultimate the C64 sees the C64U's REU instead,
+and `space` = 1 reaches only what `LOAD_PACK` put there. A program that must
+run on both machines fills REU space with `LOAD_PACK`, not with its own REU
+DMA.
 
 **Compact descriptor — 4 bytes.** `space` + `addr` only, no `len` — used
 where the transfer size is implied by other operands (the matrix ops'
@@ -83,7 +95,7 @@ dimensions, for instance).
 
 Both shapes double as a *destination*: for `GET_INFO`, `READ_RECT`, and the
 matrix/vector ops, gpu64 writes its result to the memory the descriptor
-points at, before the `CMD_LO` write that started the command returns.
+points at, before the `FIRE` write that started the command returns.
 
 Rules that hold for every descriptor, source or destination:
 
@@ -129,9 +141,11 @@ LOAD"GPU64-HELLO",8,1
 RUN
 ```
 
-In the RAD menu, press **T until it reads REU**. Everything gpu64 does
-lives inside the REU polling loop; without that, nothing runs at all and
-the HDMI screen keeps showing the text mirror.
+gpu64 is running from power-on on both machines; there is no mode to
+select. A program that needs a data file keeps it next to itself under the
+same name (`mygame.prg` + `mygame.reu`, or `mygame.d64` + `mygame.reu` on a
+C64 Ultimate) and loads it with `gpuLoadPack` (see `sdk/gpu64_pack.inc` and
+"Loading your data file" in the class 1 reference).
 
 ### Resetting
 
@@ -197,7 +211,7 @@ and visible, every page black.
 
 ```asm
 	lda #0
-	sta CMD_HI			; class 0
+	sta CLASS			; class 0
 	#cmd OP_FULL_RESET
 ```
 
