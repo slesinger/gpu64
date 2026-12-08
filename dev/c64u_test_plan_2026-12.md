@@ -8,11 +8,19 @@ screens showed), and take photos of anything odd.
 
 - [x] `tools/testprg.sh`: all 13 conformance tests ok (2026-12-08).
 - [x] `tools/examples.sh`: all 12 examples and 6 games ok (2026-12-08).
+- [x] gpu64 SD card (2026-12-08): firmware `src:d8bc78b7` flashed (the
+      previous one kept as `kernel_rad.img_prev_20261129e_f2e9f0e3`), and
+      `tools/deploy.sh --sd` put 28 programs in `RAD_PRG/gpu64/`.
+      `SD:CACHE` holds the current `QUAKE.REU`. `STUNTS.REU/.KEY` were moved
+      to `CACHE_bak_20261208/` so that step 4 is a real first copy.
 - [ ] `tools/deploy.sh --c64u <ip>`: puts `gpu64/1-games`, `2-examples`
       (now with `12-budget`), `3-tests` on the C64U, with files read back
       and compared. The first upload of `quake.reu` (14 MB) takes minutes.
 - [ ] C64U settings as in `docs/guide/c64u-gpu64.json`: Cartridge Preference
       Manual, I/O2 Both, REU Enabled 16 MB, **Ultimate Audio Disabled**.
+- [ ] HDN Shell RR on for the whole session: the same cartridge that passed
+      on 2026-11-29 (`hdnsh/release/hdn-rr38p-tmp12reu.crt`). HDN Shell has
+      not changed since, so it needs no reflash.
 
 How to load anything on the C64U: Mount the `.d64`, `LOAD"*",8,1`, `RUN`.
 Never use the browser's *Run*: it switches the cartridge port off.
@@ -55,16 +63,21 @@ Never run on hardware. What to expect:
 
 From `dev/c64u_pack_cache_design.md` "Open (bench)":
 
-- [ ] In the C64U file browser, load `quake.reu` into the REU. Does the
+Quake's pack is already cached on the card, so Quake starts without this
+step. Stunts' cache was moved aside, so Stunts tests the copy:
+
+- [ ] In the C64U file browser, load `stunts.reu` into the REU. Does the
       cartridge port stay on (HDMI keeps the mirror/holding screen)?
-- [ ] Then Mount the quake `.d64`, `LOAD"*",8,1`, `RUN`. Did the REU
+- [ ] Then Mount the stunts `.d64`, `LOAD"*",8,1`, `RUN`. Did the REU
       contents survive the mount and LOAD/RUN? (The game finds its stamp and
       copies the pack; if not, it reports that the pack is missing.)
-- [ ] **Time the first copy** to gpu64's card (stopwatch, from RUN to the
-      title screen). The model says about a minute.
+- [ ] **Time the copy** (stopwatch, from RUN to the title screen). It is
+      0.95 MB; multiply by 14.8 for Quake's 14 MB. The model says about a
+      minute for Quake.
 - [ ] Second start, without loading the REU again: the game should skip
       the copy (SD:CACHE hit) and be at the title in seconds.
-- [ ] Repeat for stunts (`stunts.reu`, ~1 MB).
+- If the copy fails, Stunts can still be tested by moving the files in
+  `CACHE_bak_20261208/` back to `CACHE/` (card in the PC).
 
 ## 5. Games: a short play each (25 min)
 
