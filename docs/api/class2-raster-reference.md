@@ -62,7 +62,7 @@ conventions:
 
 | Op | Name | Bytes | Arguments | Effect |
 |---|---|---|---|---|
-| $00 | `RASTER_RESET` | 0 | — | Frees every texture, view back to the whole surface, colormap back to identity, counters cleared. Also happens on a session reset, so a new program never inherits another one's texture ids. |
+| $00 | `RASTER_RESET` | 0 | — | Clears **all** class 2 state: frees every texture (the only way to get arena bytes back), view back to the whole surface, colormap back to identity, both cameras, the sector table, the vertex pool, the texinfos, the resident world, every light and the depth buffer; counters cleared. Class 0 state (palette, pages) is untouched. Also happens on a session reset, so a new program never inherits another one's texture ids. |
 | $01 | `SET_VIEW` | 8 | `ARG0-1` x, `ARG2-3` y, `ARG4-5` w, `ARG6-7` h | The clip rectangle every class 2 primitive obeys. `w` or `h` of 0, or a rectangle running off the surface, is `BAD_ARGS`. |
 | $02 | `SET_COLORMAP` | 7 | `ARG0-5` blob descriptor, `ARG6` levels | Loads a `levels × 256` lighting table: a pixel of palette index `c` at light level `L` is drawn as `map[L * 256 + c]`. `levels = 0` removes it and returns to drawing raw indices; the descriptor is then ignored but must still be sent (all seven bytes, zeros will do). Max 64 levels; `len` must equal `levels * 256`. |
 | $03 | `RASTER_STATS` | 6 | `ARG0-5` destination descriptor | Writes the 16-byte stats block (below) — what became of the **last** batch. `len` must be ≥ 16. |
@@ -87,9 +87,12 @@ once rather than swapping them per frame, and use `RASTER_RESET` — or a
 session reset — to get the space back. If a level needs more distinct
 textures than the arena has room for at once, group them so each batch of
 levels/rooms that share screen time also shares an arena load, and budget a
-`RASTER_RESET` (or per-texture `FREE_TEXTURE`) at the transition — there is
-no automatic eviction under `OUT_OF_MEMORY`, so an upload that doesn't fit
-simply fails and the old set stays live until you free something yourself.
+`RASTER_RESET` at the transition. `FREE_TEXTURE` frees only the id, so it
+does not help here. There is no automatic eviction under `OUT_OF_MEMORY`:
+an upload that doesn't fit simply fails, and the old set stays live. A reset
+also drops everything else class 2 holds, so re-send the view, the colormap
+and the geometry with the new textures. The worked example is in
+[class2-recipes.md](../guide/class2-recipes.md#areas-with-their-own-textures).
 
 Textures are stored **column-major**: `texel(u, v)` is byte `u * h + v`. That
 is the order a wall column reads them in, which is what makes a column one

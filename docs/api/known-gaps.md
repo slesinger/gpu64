@@ -24,27 +24,26 @@ requirements this was scoped against, and size your level (or your own
 coarse cell/room culling) accordingly rather than assuming gpu64 will skip
 what's off-screen.
 
-## Things the examples don't cover yet
+## Class 2 budgets: now covered by recipes
 
-[examples.md](../guide/snippets.md) covers the three most common single-purpose
-programs. It does not yet walk through:
+Six items that used to be listed here have worked examples in
+[class2-recipes.md](../guide/class2-recipes.md), checked against
+`examples/gpu64_demo_budget.a` and `games/quake/gpu64_demo_quake.a`. They
+cover several batches over one depth buffer (and reading `RASTER_STATS`
+per batch), textures per area with `RASTER_RESET`, choosing 8 of N dynamic
+lights, `BATCH_CAM3D`, eight-view `THING_DIRECTIONAL` sets, and the page
+count from `GET_INFO`.
 
-- **Multi-batch frames** — a scene whose walls/things/polys don't fit in
-  one batch's blob, and how to split it across multiple `DRAW_*` calls
-  against the one shared depth buffer without the second batch clobbering
-  the first's rejects/stats interpretation.
-- **Texture eviction under `OUT_OF_MEMORY`** — the texture arena is a bump
-  allocator: freeing or re-uploading an id releases the id but not the
-  bytes, and **there is no automatic eviction**. An upload that doesn't fit
-  fails outright. If your level has more textures than fit at once, you
-  need your own scheme for grouping them per area and calling
-  `RASTER_RESET`/`FREE_TEXTURE` at the transition — this needs a worked
-  example, not just the warning in
-  [class2-raster-reference.md](class2-raster-reference.md).
-- **The dynamic-light budget in a populated scene** — only 8 point lights
-  exist (`SET_LIGHT` slots 0-7); a 9th call is `BAD_ARGS`, not queued. A
-  real level needs a strategy for which 8 lights are live near the camera
-  at any moment, and that strategy isn't demonstrated anywhere yet.
+Two facts from that work worth repeating here:
+
+- **`FREE_TEXTURE` never gives bytes back.** Only `RASTER_RESET` does,
+  and it clears *all* class 2 state: view, colormap, both cameras,
+  sectors, vertex pool, texinfos, resident world, lights and the depth
+  buffer.
+- **`RASTER_STATS` describes the last batch only.**
+
+## Still not covered
+
 - **Class-1 point lights are still positioned affinely** — a mesh's
   texture coordinates are perspective correct, but the view-space position
   the point lights are evaluated at is interpolated affinely across the
@@ -53,17 +52,6 @@ programs. It does not yet walk through:
   pixels on a large one at a grazing angle; `tools/hostsim`'s "point light
   orbit" checks print that error directly. Class 2 already corrects it, the
   same way and in the same place it corrects `s`/`t`.
-- **`THING_DIRECTIONAL`'s eight-consecutive-texture-id requirement** — a
-  directional thing's texture id is the *first* of eight ids that must all
-  be live and consecutive; there's no worked example of uploading and
-  managing a directional sprite set.
-- **Camera-per-batch vs. camera-per-record for `DRAW_THINGS`** — `ARG8` bit
-  1 (`BATCH_CAM3D`) projects an entire batch through `SET_CAMERA3D` instead
-  of the flat `SET_CAMERA`; nothing currently shows both call shapes side
-  by side so the difference is visible.
-- **`GPU64_FB_PAGES`/`SET_DRAW_PAGE` bounds** — the info block reports how
-  many framebuffer pages exist; nothing demonstrates reading it and picking
-  a safe page range instead of hardcoding page counts.
 
 ## Visual-quality facts easy to miss in a table
 

@@ -69,6 +69,8 @@ every readback with `SET_DMA_WINDOW` before you use one.
    blit with vsync, matrix coprocessor.
 3. [vibe-coding.md](guide/vibe-coding.md) — setting up Claude Code to write
    gpu64 programs for you.
+4. [class2-recipes.md](guide/class2-recipes.md) — class 2 at level scale:
+   8 of N lights, textures per area, several batches, eight-view monsters.
 
 Then the programs themselves: [`examples/`](../examples/README.md), in
 reading order.

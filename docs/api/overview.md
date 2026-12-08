@@ -32,7 +32,7 @@ work should target class 1. See the note at the top of that section.
 | Resolution | 320 x 200 |
 | Format | 8 bits per pixel — one byte per pixel, a palette index |
 | Page size | 64000 bytes |
-| Pages | 2 (front / back), hardware-swapped |
+| Pages | 3, rotated by `PAGE_FLIP` (see below); 1 in text mode |
 | Palette | 256 entries, 24-bit RGB — any 256 colours out of 16.7M. Index 255 is reserved for the on-screen log. |
 | Origin | top-left, +y down |
 | Border | 32 px left/right, 36 px top/bottom, around the 320x200 surface |

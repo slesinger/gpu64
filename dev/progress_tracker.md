@@ -11528,3 +11528,65 @@ after the C64 User's Guide's "UP, UP, AND AWAY" example.
   - In the scenesim frames, balloons show up over every track, behind the
     track and in front of the mountains.
   - `stunts.reu` is 946,176 bytes.
+
+## 109. November in brief: compact port, two machines, LOAD_PACK (2026-11-17 to 11-29)
+
+Recorded here only as pointers. The detail is in the design notes and in
+commit `d4db9bb`.
+
+- **Compact port** at `$DFD8-$DFDE` (2026-11-17): seven registers, an
+  argument stream through `DATA`, and `ARG_COUNT` ($0D) for a short stream.
+  `$DF50` is retired. See [compact_port_design.md](compact_port_design.md).
+- **One cartridge, two machines**: `gpu64_detectMachine()` tells an
+  original C64 from a C64 Ultimate. On the C64U the RAD REU stays dark,
+  there is no reset pulse and no menu. See
+  [two_machine_boot_design.md](two_machine_boot_design.md).
+- **`LOAD_PACK $18` / `PACK_CACHE $19`**: games ship as PRG + `.reu`. On the
+  C64U the pack is cached in its REU and on SD:CACHE. See
+  [c64u_pack_cache_design.md](c64u_pack_cache_design.md).
+- **C64U power-cycle recovery** (src:f2e9f0e3, bench OK 2026-11-29). The
+  timeline diagnostics were removed in src:d8bc78b7, which is the last
+  firmware build.
+- **Mirror**: the Retro Replay menu, its freezer and LIST are mirrored under
+  busy-KERNAL rules.
+- Bench, C64U only, 2026-11-28/29: the conformance suite is green and the
+  games load. **Not yet on an original C64:** machine detection and
+  LOAD_PACK.
+
+## 110. Merge to main, a firmware scare, class 2 recipes (2026-12-08, PC only)
+
+- **Merge.** `compact-port` was fast-forwarded into `main`. GitHub had
+  already merged `public-release` there (PR #2, tag `v1.0.0`; the repository
+  is public), so `origin/main` was merged into `main` as well. Its tree is
+  identical to `03eccb0`. Local `main` is two commits ahead of `origin/main`
+  and has not been pushed.
+- **The checkout deleted the firmware sources.** The old `main` (`e029967`)
+  still tracked `Source/Firmware`, `Gerber/` and `Images/`. These are
+  gitignored now and exist only on disk. `git checkout main` overwrote the
+  ignored files, and the fast-forward deleted them. Recovery:
+  `external/Circle/app/Firmware` (build.sh's rsync copy from the last build)
+  plus the `C64Side/*.a` and `Circle/*` files that rsync excludes, taken
+  from `e029967`. The result matches `build_id.h`'s digest `src:d8bc78b7`
+  exactly. `Gerber/` and `Images/` were restored from `e029967`. Edits made
+  after the 2026-11-29 18:45 build, if there were any, are lost.
+  **Back up `Source/` before any checkout, merge or reset.**
+- **The PC simulator needs `Source/Firmware`.** `tools/prgsim` reads
+  `gpu64_3d_sintab.h` from it, and `tools/hostsim` and `tools/rastercheck`
+  compile it. In the public repository, which has no firmware, the
+  simulator does not start. This blocks the starter repository
+  ([go-public.md](go-public.md) §1b). The fix is to vendor the sine table
+  into `tools/prgsim`, and decide what hostsim/scenesim do without the
+  firmware.
+- **Class 2 recipes.** [docs/guide/class2-recipes.md](../docs/guide/class2-recipes.md)
+  closes six items from known-gaps. New example
+  `examples/gpu64_demo_budget.a`: 16 lamps in 8 light slots (nearest to the
+  look-at point, re-sent every frame), two texture areas via `RASTER_RESET`,
+  two `DRAW_THINGS` batches over one depth buffer with `RASTER_STATS` after
+  each, and the page count from `dmInfo+10`. 400 frames in both display
+  models with ERRORS 0000, lamps 16/0, marker 1/0, area switch at frame
+  256. Reference fix: `RASTER_RESET` clears **all** class 2 state, and
+  `FREE_TEXTURE` never returns arena bytes, so the old advice to use
+  "`FREE_TEXTURE` at the transition" was wrong.
+- First light-radius try (3 units at a 4-unit spacing) merged the pools,
+  and the gaps between them looked like dark shadows. The radius is 1.75
+  now.

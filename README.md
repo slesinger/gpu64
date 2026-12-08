@@ -67,7 +67,7 @@ To write your own, copy [`sdk/template/`](sdk/template/) and edit it.
 
 ## Examples
 
-Eleven small programs from "draw a rectangle" to "spin a lit 3D cube",
+Twelve small programs from "draw a rectangle" to "spin a lit 3D cube",
 described in [`examples/README.md`](examples/README.md). You do not need the
 hardware to start: every example runs in a PC simulator that renders what the
 HDMI screen would show.

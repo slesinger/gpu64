@@ -1,0 +1,582 @@
+; Copyright (c) 2026 Honza Slesinger. GPL-3.0-or-later (see LICENSE).
+;
+;      gpu64 -- living inside the class 2 budgets.
+;
+;      WHAT THIS DEMONSTRATES
+;
+;      The four things a real level runs into that a one-room demo does
+;      not. Each one is a recipe in docs/guide/class2-recipes.md; this is
+;      the code those recipes were checked against.
+;
+;        * MORE LIGHTS THAN SLOTS. The floor has sixteen lamps and gpu64
+;          has eight SET_LIGHT slots. Every frame the 6502 ranks the
+;          sixteen by distance to the spot the camera is looking at and
+;          sends the nearest eight (pickLights). Lamps out of view lose
+;          their slot; nothing on screen pops, because a lamp is out of
+;          range before it is out of the top eight.
+;        * AREAS WITH THEIR OWN TEXTURES. The texture arena is a bump
+;          allocator, and FREE_TEXTURE gives back the id, not the bytes.
+;          Every 256 frames the program enters the other area
+;          (enterArea): RASTER_RESET, then everything class 2 again --
+;          view, colormap, geometry and that area's textures. RESET clears
+;          ALL class 2 state, not only textures, which is the part that is
+;          easy to miss.
+;        * TWO BATCHES, ONE DEPTH BUFFER. The lamps are one DRAW_THINGS
+;          batch, depth-tested against the floor. A marker over the spot
+;          the camera looks at is a second batch, THING_NODEPTH, drawn
+;          over everything. RASTER_STATS describes only the LAST batch, so
+;          it is read after each one (statA, statB).
+;        * HOW MANY PAGES. GET_INFO byte 10, which dmInit already fetched
+;          into dmInfo. dmFlip rotates the pages for you; the count is for
+;          telling graphics mode (3) from text mode (1).
+;
+;      The C64 screen prints the numbers: pages, the area's live textures
+;      and free arena, each batch's accepted/rejected counts, which eight
+;      lamps hold a slot, and any command that failed.
+;
+;      Run it: LOAD"GPU64-BUDGET",8,1 then RUN. RUN/STOP finishes.
+;
+
+	.include "gpu64.inc"
+
+WU	.function n
+	.endf n * 256
+
+VIEW_H	= 200
+PROJ	= $a000			; 160.0 pixels: a 90-degree field of view
+SKY_COL	= 5*32+6
+CMAP_LEVELS = 16
+
+TEX_FLOOR = 1
+TEX_LAMP  = 2
+FLOOR_W	= 32
+FLOOR_H	= 32
+FLOOR_LEN = FLOOR_W * FLOOR_H
+LAMP_W	= 16
+LAMP_H	= 32			; h must be a power of two, w need not be
+LAMP_LEN = LAMP_W * LAMP_H
+
+; The camera flies along x at y = 8, five units up, pitched 56 degrees
+; down. The spot it looks at is about three units ahead of it.
+CAM_Y	= WU(8)
+CAM_Z	= WU(5)
+CAM_PITCH = $d8			; signed, negative looks down
+CAM_STEP = $10			; a sixteenth of a unit a frame
+CAM_MAX	= 13			; whole units
+LOOK_AHEAD = 3
+FOCUS_Y	= 8
+
+; Sixteen lamps on a 4 x 4 grid, four units apart, a light at each.
+NLIGHT	= 16
+SLOTS	= 8			; what SET_LIGHT has
+LGT_Z	= $0080			; half a unit off the floor
+LGT_R	= $01c0			; 1.75: under half the spacing, so pools stay apart
+LGT_S	= 12			; levels lifted at the centre
+LAMP_TW	= $0060			; 0.375 x 1 world units
+LAMP_TH	= $0100
+FLOOR_LIGHT = 9			; base level: dim, so the pools show
+
+	#basicStub
+
+start
+	jsr dmInit
+
+	#argb 0, 0
+	#cmd OP_SET_BORDER
+
+	; 8 hues x 32 brightnesses. Class 0 state: RASTER_RESET leaves it.
+	#argblob 0, SPACE_C64, palData, 128*3
+	#argb 6, 0
+	#argb 7, 128
+	#cmd0 OP_PAL_LOAD
+	#argblob 0, SPACE_C64, palData+128*3, 128*3
+	#argb 6, 128
+	#argb 7, 128
+	#cmd0 OP_PAL_LOAD
+
+	jsr printStatic
+	lda #0
+	jsr enterArea
+
+; ======================================================================
+; A frame
+; ======================================================================
+frame
+	lda camX
+	#stad 0
+	lda camX+1
+	#stad 1
+	#argw 2, CAM_Y
+	#argw 4, CAM_Z
+	#argb 6, 0
+	#argb 7, CAM_PITCH
+	#argw 8, PROJ
+	#argb 10, 0
+	#cmd2 R2_SET_CAMERA3D
+	jsr ckErr
+
+	; After the camera, before anything is drawn: a light applies to
+	; every batch that follows it.
+	jsr pickLights
+
+	; Clears the view AND the depth buffer. DRAW_POLYS/DRAW_WORLD and
+	; DRAW_THINGS never clear it, so this is the first draw of a frame.
+	#argb 0, SKY_COL
+	#cmd2 R2_FILL_VIEW
+	jsr ckErr
+
+	#r2drawworld 0, NFACES
+	#cmd2 R2_DRAW_WORLD
+	jsr ckErr
+
+	; Batch 1: the lamps, depth-tested against the floor.
+	#r2batch lampRecs, NLAMP, R2_BATCH_CAM3D
+	#cmd2 R2_DRAW_THINGS
+	jsr ckErr
+	#argblob 0, SPACE_C64, statA, 16
+	#cmd2 R2_STATS
+	jsr ckErr
+
+	; Batch 2: the marker. Same depth buffer, but NODEPTH: it neither
+	; tests nor writes it, so it is drawn over the lamps whatever the
+	; order. Reading the stats again is the only way to know what became
+	; of this batch: the block above now describes nothing.
+	lda #$80
+	sta markRec+0
+	lda focX
+	sta markRec+1
+	#r2batch markRec, 1, R2_BATCH_CAM3D
+	#cmd2 R2_DRAW_THINGS
+	jsr ckErr
+	#argblob 0, SPACE_C64, statB, 16
+	#cmd2 R2_STATS
+	jsr ckErr
+
+	jsr printFrame
+	jsr dmFlip
+
+	jsr moveCam
+	inc frameCt
+	bne +
+	lda area			; every 256 frames: the other area
+	eor #1
+	jsr enterArea
++
+	jsr dmStop
+	beq +
+	jmp frame
++	jmp dmHold
+
+; ======================================================================
+; Recipe: more lights than slots.
+;
+; Rank the lamps by Manhattan distance, in whole units, from the spot the
+; camera looks at, and give the eight nearest the eight slots. All eight
+; are re-sent every frame: 88 register writes, and a slot a dropped write
+; damaged is repaired on the next frame without anyone noticing.
+; ======================================================================
+pickLights
+	lda camX+1
+	clc
+	adc #LOOK_AHEAD
+	sta focX
+
+	ldx #NLIGHT-1
+plDist
+	lda lgtX,x			; |lx - fx|
+	sec
+	sbc focX
+	bcs +
+	eor #$ff
+	adc #1				; carry is clear here
++	sta plTmp
+	lda lgtY,x			; + |ly - fy|
+	sec
+	sbc #FOCUS_Y
+	bcs +
+	eor #$ff
+	adc #1
++	clc
+	adc plTmp
+	sta lgtD,x
+	dex
+	bpl plDist
+
+	ldy #0				; slot
+plSlot
+	lda #$ff
+	sta plBest
+	ldx #NLIGHT-1
+plScan
+	lda lgtD,x
+	cmp plBest
+	bcs plNext			; a taken lamp is $ff and never wins
+	sta plBest
+	stx plBestI
+plNext
+	dex
+	bpl plScan
+
+	ldx plBestI
+	lda #$ff
+	sta lgtD,x
+	txa
+	sta chosen,y
+	sty plSlotN
+
+	tya				; SET_LIGHT slot y = lamp x
+	#stad 0
+	lda #$80			; x: the middle of the lamp's unit
+	#stad 1
+	lda lgtX,x
+	#stad 2
+	lda #$80
+	#stad 3
+	lda lgtY,x
+	#stad 4
+	#argw 5, LGT_Z
+	#argw 7, LGT_R
+	#argb 9, LGT_S
+	#cmd2 R2_SET_LIGHT
+	jsr ckErr
+
+	ldy plSlotN
+	iny
+	cpy #SLOTS
+	bne plSlot
+	rts
+
+; ======================================================================
+; Recipe: areas with their own textures.
+;
+; A = area. RASTER_RESET is the only thing that gives the arena's bytes
+; back, and it also drops the view, the colormap, both cameras, the
+; sectors, the vertex pool, the texinfos, the resident world, the lights
+; and the depth buffer. So entering an area re-sends all of it. Here that
+; is cheap; in a real level it is the load screen.
+; ======================================================================
+enterArea
+	sta area
+	#cmd2 R2_RESET
+	jsr ckErr
+
+	#argw 0, 0
+	#argw 2, 0
+	#argw 4, FB_W
+	#argw 6, VIEW_H
+	#cmd2 R2_SET_VIEW
+	jsr ckErr
+
+	#argblob 0, SPACE_C64, cmapData, CMAP_LEVELS*256
+	#argb 6, CMAP_LEVELS
+	#cmd2 R2_SET_COLORMAP
+	jsr ckErr
+
+	#r2verts vertTab, NVERT
+	#cmd2 R2_UPLOAD_VERTS
+	jsr ckErr
+	#r2texinfo texinfoTab, NTI
+	#cmd2 R2_UPLOAD_TEXINFO
+	jsr ckErr
+	#r2world faces, NFACES
+	#cmd2 R2_UPLOAD_POLYS
+	jsr ckErr
+
+	ldx area			; this area's floor ...
+	lda #SPACE_C64
+	#stad 0
+	lda floorLo,x
+	#stad 1
+	lda floorHi,x
+	#stad 2
+	lda #0
+	#stad 3
+	#argw 4, FLOOR_LEN
+	#argw 6, FLOOR_W
+	#argw 8, FLOOR_H
+	#argb 10, 0
+	lda #TEX_FLOOR
+	sta ID_LO
+	lda #0
+	sta ID_HI
+	#cmd2 R2_UPLOAD_TEX
+	jsr ckErr
+
+	ldx area			; ... and its lamps
+	lda #SPACE_C64
+	#stad 0
+	lda lampLo,x
+	#stad 1
+	lda lampHi,x
+	#stad 2
+	lda #0
+	#stad 3
+	#argw 4, LAMP_LEN
+	#argw 6, LAMP_W
+	#argw 8, LAMP_H
+	#argb 10, 0
+	lda #TEX_LAMP
+	sta ID_LO
+	lda #0
+	sta ID_HI
+	#cmd2 R2_UPLOAD_TEX
+	jsr ckErr
+
+	; The arena after the load: bytes 12-13 live textures, 14-15 free KB.
+	; Both are valid before any batch has been drawn.
+	#argblob 0, SPACE_C64, statArea, 16
+	#cmd2 R2_STATS
+	jsr ckErr
+	rts
+
+; ----------------------------------------------------------------------
+; Any failed command: count it, keep the code.
+; ----------------------------------------------------------------------
+ckErr
+	lda ERRCODE
+	beq +
+	sta lastErr
+	inc errCt
+	bne +
+	inc errCt+1
++	rts
+
+moveCam
+	lda camDir
+	bne mcBack
+	lda camX
+	clc
+	adc #CAM_STEP
+	sta camX
+	lda camX+1
+	adc #0
+	sta camX+1
+	cmp #CAM_MAX
+	bcc mcDone
+	inc camDir
+	rts
+mcBack
+	lda camX
+	sec
+	sbc #CAM_STEP
+	sta camX
+	lda camX+1
+	sbc #0
+	sta camX+1
+	bne mcDone
+	lda #0
+	sta camDir
+mcDone
+	rts
+
+; ======================================================================
+; The C64 screen
+; ======================================================================
+printStatic
+	lda #0
+	jsr dmRow
+	jsr dmText
+	.null "GPU64 CLASS 2 BUDGETS"
+	lda #2
+	jsr dmRow
+	jsr dmText
+	.null "PAGES "
+	lda dmInfo+10			; GET_INFO byte 10, fetched by dmInit
+	jsr dmDecA
+	lda #23
+	jsr dmRow
+	jsr dmText
+	.null "RUN/STOP QUITS"
+	rts
+
+printFrame
+	lda #4
+	jsr dmRow
+	jsr dmText
+	.null "AREA "
+	lda area
+	jsr dmDecA
+	jsr dmText
+	.null "  TEX "
+	lda statArea+12
+	jsr dmDecA
+	jsr dmText
+	.null "  FREE KB $"
+	lda statArea+15
+	jsr dmHexA
+	lda statArea+14
+	jsr dmHexA
+
+	lda #6
+	jsr dmRow
+	jsr dmText
+	.null "LAMPS  ACC "
+	lda statA+2
+	jsr dmDecA
+	jsr dmText
+	.null " REJ "
+	lda statA+4
+	jsr dmDecA
+	lda #7
+	jsr dmRow
+	jsr dmText
+	.null "MARKER ACC "
+	lda statB+2
+	jsr dmDecA
+	jsr dmText
+	.null " REJ "
+	lda statB+4
+	jsr dmDecA
+
+	lda #9
+	jsr dmRow
+	jsr dmText
+	.null "LIGHTS "
+	lda #0
+	sta pfI
+pfLights
+	ldx pfI
+	lda chosen,x
+	jsr dmHexA			; clobbers Y, not X
+	inc DST				; a space between them
+	bne +
+	inc DST+1
++	inc pfI
+	lda pfI
+	cmp #SLOTS
+	bne pfLights
+
+	lda #11
+	jsr dmRow
+	jsr dmText
+	.null "ERRORS "
+	lda errCt+1
+	jsr dmHexA
+	lda errCt
+	jsr dmHexA
+	jsr dmText
+	.null " LAST $"
+	lda lastErr
+	jsr dmHexA
+	rts
+
+; ======================================================================
+; State
+; ======================================================================
+camX	.word 0
+camDir	.byte 0
+frameCt	.byte 0
+area	.byte 0
+focX	.byte 0
+errCt	.word 0
+lastErr	.byte 0
+plTmp	.byte 0
+plBest	.byte 0
+plBestI	.byte 0
+plSlotN	.byte 0
+pfI	.byte 0
+statA	.fill 16, 0
+statB	.fill 16, 0
+statArea .fill 16, 0
+lgtD	.fill NLIGHT, 0
+chosen	.fill SLOTS, 0
+
+lgtX
+	.for n = 0, n < NLIGHT, n += 1
+	.byte 2 + 4 * (n % 4)
+	.next
+lgtY
+	.for n = 0, n < NLIGHT, n += 1
+	.byte 2 + 4 * (n / 4)
+	.next
+
+; The lamps: a billboard standing where each light is.
+lampRecs
+	.for n = 0, n < NLIGHT, n += 1
+	#r2thingd WU(2 + 4 * (n % 4)) + $80, WU(2 + 4 * (n / 4)) + $80, 0, LAMP_TW, LAMP_TH, TEX_LAMP, 0, R2_THING_MASKED
+	.next
+NLAMP	= ( * - lampRecs ) / R2_REC
+
+; The marker, floating over the spot the camera looks at. x is patched
+; every frame.
+markRec
+	#r2thingd 0, WU(FOCUS_Y) + $80, WU(1), LAMP_TW, LAMP_TH, TEX_LAMP, 0, R2_THING_MASKED | R2_THING_NODEPTH | R2_THING_FLATLIT
+
+; --- the level: one floor, 16 x 16 units ------------------------------
+vertTab
+	#r2vertd WU(0),  WU(0),  0
+	#r2vertd WU(0),  WU(16), 0
+	#r2vertd WU(16), WU(16), 0
+	#r2vertd WU(16), WU(0),  0
+NVERT	= ( * - vertTab ) / R2_VERT
+
+texinfoTab
+TI_FLAT	= 1				; texinfo ids start at 1
+	#r2texinfod  2048, 0, 0, 0,      0, 2048, 0, 0
+NTI	= ( * - texinfoTab ) / R2_TEXINFO
+
+faces
+	#r2polyd 0, 4, TI_FLAT, TEX_FLOOR, 0, FLOOR_LIGHT
+NFACES	= ( * - faces ) / R2_POLY
+
+floorLo	.byte <floorTex0, <floorTex1
+floorHi	.byte >floorTex0, >floorTex1
+lampLo	.byte <lampTex0, <lampTex1
+lampHi	.byte >lampTex0, >lampTex1
+
+; --- palette and colormap ---------------------------------------------
+palHues = [[80,60,50], [150,120,95], [110,110,120], [90,130,90],  [170,150,60], [70,90,150], [180,90,60], [200,200,200]]
+
+palData
+	.for h = 0, h < 8, h += 1
+	  .for s = 0, s < 32, s += 1
+	  .byte round(palHues[h][0] * s / 31.0), round(palHues[h][1] * s / 31.0), round(palHues[h][2] * s / 31.0)
+	  .next
+	.next
+
+; 16 levels, each two shades darker than the last. Level 0 is brightest;
+; a light subtracts levels.
+cmapData
+	.for l = 0, l < CMAP_LEVELS, l += 1
+	  .for c = 0, c < 256, c += 1
+	  .byte (c & $e0) | ((c & 31) - 2 * l < 0 ? 0 : (c & 31) - 2 * l)
+	  .next
+	.next
+
+; --- the two areas' textures, column-major: texel(u,v) at u*h+v --------
+; Area 0: grey flagstones, yellow lamps. Area 1: green tiles, red lamps.
+FLOORT	.function hue, u, v
+	.endf hue * 32 + (((u % 16) == 0) || ((v % 16) == 0) ? 12 : 22 + ((u * 5 + v * 3) % 6))
+
+BULB	.function u, v
+	.endf ((2 * u - 15) * (2 * u - 15) + (2 * v - 12) * (2 * v - 12)) < 110
+
+LAMPT	.function hue, u, v
+	.endf BULB(u, v) ? hue * 32 + 31 : ((u >= 7) && (u < 9)) ? 2 * 32 + 14 : 0
+
+floorTex0
+	.for u = 0, u < FLOOR_W, u += 1
+	  .for v = 0, v < FLOOR_H, v += 1
+	  .byte FLOORT(2, u, v)
+	  .next
+	.next
+floorTex1
+	.for u = 0, u < FLOOR_W, u += 1
+	  .for v = 0, v < FLOOR_H, v += 1
+	  .byte FLOORT(3, u, v)
+	  .next
+	.next
+lampTex0
+	.for u = 0, u < LAMP_W, u += 1
+	  .for v = 0, v < LAMP_H, v += 1
+	  .byte LAMPT(4, u, v)
+	  .next
+	.next
+lampTex1
+	.for u = 0, u < LAMP_W, u += 1
+	  .for v = 0, v < LAMP_H, v += 1
+	  .byte LAMPT(6, u, v)
+	  .next
+	.next
+
+	.include "gpu64_rt.inc"

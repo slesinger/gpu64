@@ -30,9 +30,10 @@ it onto the hardware. Read it fully before writing code.
 | `sdk/gpu64.inc` | Register and opcode equates, staging macros. Include it. |
 | `sdk/gpu64_rt.inc` | Small runtime: `dmInit`, `dmFlip`, `dmText`, `dmStop`, `dmHold`, ... Include it last. |
 | `sdk/template/` | A working starter. Copy it. |
-| `examples/` | Eleven programs, simple to advanced. Copy idioms from here. |
+| `examples/` | Twelve programs, simple to advanced. Copy idioms from here. |
 | `games/` | Large worked examples (class 1 scene graph, level data, sound). |
 | `docs/guide/getting-started.md` | Register map, commands, blob descriptors. |
+| `docs/guide/class2-recipes.md` | Class 2 limits at level scale: 8 lights, texture areas, multi-batch frames. |
 | `docs/api/` | Reference by class: `class0-2d-reference.md`, `class1-3d-mesh-reference.md`, `class2-raster-reference.md`, `error-codes.md`. |
 | `tools/examples.sh` | Assemble + simulate + render examples and games. |
 | `tools/prgsim/runsim.py` | The simulator it uses. |

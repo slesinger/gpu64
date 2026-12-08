@@ -106,7 +106,7 @@ Rules that hold for every descriptor, source or destination:
 
 ## The example programs
 
-[`examples/`](../../examples/README.md) holds eleven small programs in a
+[`examples/`](../../examples/README.md) holds twelve small programs in a
 reading order, from `hello` (a rectangle) to `cube` (a lit 3D object) and
 `sectors` (a Doom-style level). [`games/`](../../games/) holds three whole
 games built on the same API. None of them asserts anything — they are what

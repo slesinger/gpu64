@@ -17,6 +17,7 @@ one thing, and ends on RUN/STOP. None depends on another.
 | 9 | `raycast` | A textured first-person view at 320x160; the 6502 marches rays, gpu64 draws. | class 2: `DRAW_COLUMNS`, `DRAW_SPANS` |
 | 10 | `walls` | No raycaster at all: 162 world-space wall segments, a frame is ten bytes of camera. | class 2: `DRAW_WALLS` |
 | 11 | `sectors` | Floors, ceilings, steps, two-sided portals and depth-tested sprites. | class 2: `DRAW_SECTORS`, `DRAW_THINGS` |
+| 12 | `budget` | Class 2 at level scale: 16 lamps for 8 light slots, two texture areas via `RASTER_RESET`, two batches over one depth buffer. Recipes in [class2-recipes.md](../docs/guide/class2-recipes.md). | class 2: `SET_LIGHT`, `RASTER_RESET`, `RASTER_STATS`, `DRAW_WORLD`, `DRAW_THINGS` |
 
 `nighthawk` is a further, larger 3D example (a flight game in one file) that
 lives in [`games/nighthawk/`](../games/nighthawk/).

@@ -10,7 +10,7 @@
 #   gpu64/README.txt
 #   gpu64/1-games/     quake  stunts  nighthawk, and next to each game
 #                      its data file (quake.reu, stunts.reu)
-#   gpu64/2-examples/  01-hello ... 11-sectors   (simplest first)
+#   gpu64/2-examples/  01-hello ... 12-budget   (simplest first)
 #   gpu64/3-tests/     test-system ... test-world (conformance suite)
 #   gpu64/4-dev/       hardware probes, only with --with-dev
 #
@@ -86,7 +86,7 @@ put 1-games stunts    gpu64_demo_stunt
 put 1-games nighthawk gpu64_demo_nighthawk
 
 i=1
-for n in hello text80 palette sprites bounce rotate matrix cube raycast walls sectors; do
+for n in hello text80 palette sprites bounce rotate matrix cube raycast walls sectors budget; do
 	put 2-examples "$(printf %02d $i)-$n" "gpu64_demo_$n"; i=$((i+1))
 done
 
